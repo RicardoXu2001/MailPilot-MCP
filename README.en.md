@@ -1,5 +1,7 @@
 # MailPilot MCP
 
+**Mac users** · Ask your local MCP host to follow [DEPLOY.md](DEPLOY.md) to install and register MailPilot from GitHub without developer tools.
+
 [中文说明](README.md)
 
 Search Gmail, read conversations and prepare replies from an MCP client. By default sending requires a click in a separate desktop preview. Gmail submission and verification of the SENT label are tracked separately.

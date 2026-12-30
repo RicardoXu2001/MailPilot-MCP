@@ -1,5 +1,13 @@
 # MailPilot MCP
 
+## Mac 用户 · 把这一段发给 DHwork
+
+在 Mac 上新建 **本地电脑** 会话，粘贴下面这段。其他支持本地命令和 MCP stdio 的助手也可以使用。
+
+> 请在这台 Mac 上为当前助手部署并连接 https://github.com/RicardoXu2001/MailPilot-MCP ，按仓库根目录 DEPLOY.md 执行安装包流程。请直接完成安装、注册和工具验收，不要只生成报告。需要我选择 Google 文件、登录或批准系统弹窗时再提示我。不要发信、读取邮件或改变发信策略。
+
+[助手部署步骤](DEPLOY.md) · [手动安装与 Google 授权](MACOS.md)。首次登录需要自己的 Google 桌面 OAuth 客户端 JSON。
+
 [Mac 安装与 DHwork 接入](MACOS.md) · [English guide](README.en.md) · [安装](#安装) · [Google 授权](#google-授权) · [接入宿主](#接入宿主) · [收发验收](#收发验收) · [排错](#排错) · [自动发送](#自动发送)
 
 在 Windows 和 macOS 上用 MCP 搜索 Gmail、阅读会话、提取待办、起草和发送纯文本邮件。语义分析与回复由宿主模型完成，无需额外的模型密钥。

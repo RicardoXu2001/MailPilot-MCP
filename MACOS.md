@@ -1,5 +1,7 @@
 # MailPilot for Mac · 安装与 DHwork 接入
 
+**想直接让 DHwork 安装？** 在 Mac 本地会话中发送 [README 首页的部署口令](README.md#mac-用户--把这一段发给-dhwork)，由助手按 [DEPLOY.md](DEPLOY.md) 操作。以下是手动步骤。
+
 普通用户请下载下方 **DMG 安装包**，不需要终端、Git、Xcode、Python 或 Homebrew。
 
 ## 第一步 · 选择安装包

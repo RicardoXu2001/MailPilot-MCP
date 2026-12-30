@@ -50,3 +50,12 @@ jobs:
           python -c "import tkinter"
           python mailpilot.py config
           python -m pytest -q
+  mac-install:
+    runs-on: macos-15-intel
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install from the published GitHub release and register a test host
+        run: bash packaging_macos/test_install.sh
