@@ -165,7 +165,7 @@ def test_http(tmp_path):
     token = secrets.token_hex(32)
     proc = subprocess.Popen([sys.executable, SCRIPT, "http", "--port",str(port)],
         env=dict(os.environ, LOCALAPPDATA=str(tmp_path), MAILPILOT_HOME=str(tmp_path), MAILPILOT_HTTP_TOKEN=token),
-        creationflags=subprocess.CREATE_NO_WINDOW)
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     async def run():
         async with httpx.AsyncClient(trust_env=False) as client:
             for _ in range(40):

@@ -16,37 +16,17 @@ from email.utils import getaddresses
 from pathlib import Path
 
 import requests
-import win32crypt
+from local_storage import HOME, SUFFIX, Problem, seal, unseal
 from google.auth.transport.requests import Request
 from google.auth.exceptions import TransportError
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 
-HOME = Path(os.getenv("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "MailPilot"
-_location = Path(__file__).resolve().parent / "configs" / "data-dir.txt"
-if os.getenv("MAILPILOT_HOME"):
-    HOME = Path(os.environ["MAILPILOT_HOME"])
-elif _location.is_file():
-    HOME = Path(_location.read_text(encoding="utf-8-sig").strip())
-if not HOME.is_absolute():
-    raise ValueError("MailPilot data directory must be absolute")
-AUTH = HOME / "gmail.dpapi"
-PENDING = HOME / "gmail-pending.dpapi"
+AUTH = HOME / ("gmail" + SUFFIX)
+PENDING = HOME / ("gmail-pending" + SUFFIX)
 SCOPES = ["https://www.googleapis.com/auth/gmail." + x for x in ("readonly", "send")]
 API = "https://gmail.googleapis.com/gmail/v1/users/me/"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
-
-
-def seal(data):
-    return win32crypt.CryptProtectData(data, "MailPilot", None, None, None, 1)
-
-
-def unseal(data):
-    return win32crypt.CryptUnprotectData(data, None, None, None, 1)[1]
-
-
-class Problem(Exception):
-    pass
 
 
 class TokenAdapter(requests.adapters.HTTPAdapter):
@@ -88,8 +68,14 @@ class LoginBrowser:
         if not url.startswith("https://accounts.google.com/"):
             raise Problem("INVALID_GOOGLE_AUTH_URL")
         if sys.stdout.isatty():
-            print("If no tab opens, copy the entire URL into Chrome. Do not share it.\n",
+            print("If no tab opens, copy the entire URL into your browser. Do not share it.\n",
                   url, flush=True)
+        if sys.platform == "darwin":
+            try:
+                return subprocess.run(["/usr/bin/open", url], timeout=10,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+            except (OSError, subprocess.TimeoutExpired):
+                return False
         for root in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
             if root not in os.environ:
                 continue
@@ -107,11 +93,11 @@ class LoginBrowser:
 
 def check_storage():
     try:
-        HOME.mkdir(parents=True, exist_ok=True)
+        HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=HOME) as directory:
             probe = Path(directory) / "probe"
             probe.write_bytes(seal(b"MailPilot"))
-            saved = probe.replace(Path(directory) / "probe.dpapi")
+            saved = probe.replace(Path(directory) / "probe.encrypted")
             if unseal(saved.read_bytes()) != b"MailPilot":
                 raise Problem("STORAGE_CHECK_FAILED")
     except OSError as exc:
@@ -179,7 +165,7 @@ def connect():
     blob = AUTH.read_bytes()
     info = json.loads(unseal(blob))
     binding = hashlib.sha256(blob).hexdigest()
-    cache = AUTH.with_name("access.dpapi")
+    cache = AUTH.with_name("access" + AUTH.suffix)
     if cache.exists():
         try:
             entry = json.loads(unseal(cache.read_bytes()))
@@ -212,7 +198,7 @@ class Gmail:
                         time.sleep(1 + attempt)
             if self.binding and AUTH.exists():
                 data = json.loads(self.creds.to_json())
-                save_encrypted(AUTH.with_name("access.dpapi"), dict(
+                save_encrypted(AUTH.with_name("access" + AUTH.suffix), dict(
                     binding=self.binding, token=data["token"], expiry=data["expiry"]))
         return {"Authorization": "Bearer " + self.creds.token}
 

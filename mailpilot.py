@@ -208,7 +208,7 @@ def main():
     parser.add_argument("--port", type=int, default=18768)
     args = parser.parse_args()
     if args.action == "policy-init":
-        gmail.HOME.mkdir(parents=True, exist_ok=True)
+        gmail.HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
         path = gmail.HOME / "automation.toml"
         if not path.exists():
             with path.open("x", encoding="utf-8") as f:
@@ -223,7 +223,7 @@ def main():
     elif args.action == "login":
         gmail.login(args.client, args.access, resume=args.resume)
     elif args.action == "logout":
-        gmail.AUTH.with_name("access.dpapi").unlink(missing_ok=True)
+        gmail.AUTH.with_name("access" + gmail.AUTH.suffix).unlink(missing_ok=True)
         gmail.PENDING.unlink(missing_ok=True)
         gmail.AUTH.unlink(missing_ok=True)
     elif args.action == "self-test":

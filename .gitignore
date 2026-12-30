@@ -17,3 +17,6 @@ token*.json
 *.log
 *.db
 automation.toml
+*.enc
+.DS_Store
+.keychain*

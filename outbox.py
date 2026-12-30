@@ -68,7 +68,7 @@ def preview(raw, warning):
 def confirm(text):
     proc = subprocess.run([sys.executable, str(Path(__file__).with_name("confirm.py"))],
                           input=text.encode(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                          timeout=305, creationflags=subprocess.CREATE_NO_WINDOW)
+                          timeout=305, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if proc.returncode not in (0, 2):
         raise Problem("UI_UNAVAILABLE")
     return proc.returncode == 0
@@ -78,7 +78,7 @@ class Outbox:
     def __init__(self, api, home=HOME):
         self.api = api
         self.account = hashlib.sha256(api.account.encode()).hexdigest()
-        home.mkdir(parents=True, exist_ok=True)
+        home.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.path = home / "outbox.sqlite3"
         with self.db() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS drafts(
