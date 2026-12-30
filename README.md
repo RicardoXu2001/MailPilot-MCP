@@ -4,7 +4,7 @@
 
 在 Windows 和 macOS 上用 MCP 搜索 Gmail、阅读会话、提取待办、起草和发送纯文本邮件。语义分析与回复由宿主模型完成，无需额外的模型密钥。
 
-> **Mac 用户直接下载安装包**　[Apple 芯片](https://github.com/RicardoXu2001/MailPilot-MCP/releases/download/mac-v0.4.0-beta.2/MailPilot-macOS-arm64.dmg) · [Intel](https://github.com/RicardoXu2001/MailPilot-MCP/releases/download/mac-v0.4.0-beta.2/MailPilot-macOS-x86_64.dmg) · [三步安装指南](MACOS.md)。内置 Python、Tk 和依赖。测试版尚未通过 Apple 公证，首次连接仍需自己的 Google OAuth 客户端 JSON。
+> **Mac 用户直接下载安装包**　[Apple 芯片与 Intel 通用版](https://github.com/RicardoXu2001/MailPilot-MCP/releases/download/mac-v0.4.0-beta.3/MailPilot-macOS-universal2.dmg) · [三步安装指南](MACOS.md)。内置 Python、Tk 和依赖。测试版尚未通过 Apple 公证，首次连接仍需自己的 Google OAuth 客户端 JSON。
 
 **已经登录过？** 在项目根目录打开 PowerShell，运行以下命令。看到 `"connected": true` 就可以直接使用。正常使用无需每次登录，默认手动确认，可为固定收件人或定时任务开启免确认发送。
 

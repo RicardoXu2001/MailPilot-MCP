@@ -7,34 +7,23 @@ permissions:
   contents: read
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-15
-            arch: arm64
-          - os: macos-15-intel
-            arch: x86_64
-    runs-on: ${{ matrix.os }}
+    runs-on: macos-15-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.14'
       - name: Build and test the installed app
         shell: bash
         run: |
           set -o pipefail
-          bash packaging_macos/build.sh ${{ matrix.arch }} 2>&1 | tee "$RUNNER_TEMP/build.log" || {
+          bash packaging_macos/build.sh 2>&1 | tee "$RUNNER_TEMP/build.log" || {
             tail -n 25 "$RUNNER_TEMP/build.log" | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: MailPilot-${{ matrix.arch }}
+          name: MailPilot-universal2
           path: MailPilot-macOS-*.dmg*
           if-no-files-found: error
   release:
@@ -56,5 +45,31 @@ jobs:
           sha256sum -c *.sha256
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
             --title "MailPilot for Mac · $GITHUB_REF_NAME" \
-            --notes 'Apple 芯片请选择 arm64，Intel 请选择 x86_64。打开 DMG，将 MailPilot 拖进应用程序，推出安装盘后再启动。已内置 Python 和依赖。个人 Google 桌面 OAuth 客户端 JSON 需自行提供。此测试版使用临时签名，未通过 Apple Developer ID 签名与公证。请遵守所在组织的安装政策。[中文使用手册](https://github.com/RicardoXu2001/MailPilot-MCP/blob/main/MACOS.md)' \
+            --notes 'Apple 芯片和 Intel Mac 共用一个 universal2 安装包。打开 DMG，将 MailPilot 拖进应用程序，推出安装盘后再启动。已内置 Python 和依赖。个人 Google 桌面 OAuth 客户端 JSON 需自行提供。此测试版使用临时签名，未通过 Apple Developer ID 签名与公证。请遵守所在组织的安装政策。[中文使用手册](https://github.com/RicardoXu2001/MailPilot-MCP/blob/main/MACOS.md)' \
             *.dmg *.sha256
+  apple-silicon:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: MailPilot-universal2
+      - name: Native Apple Silicon verification
+        run: |
+          test "$(uname -m)" = arm64
+          shasum -a 256 -c *.sha256
+          export MAILPILOT_HOME="$RUNNER_TEMP/arm-data"
+          kc="$RUNNER_TEMP/test.keychain-db"
+          pass="$(openssl rand -hex 24)"
+          security create-keychain -p "$pass" "$kc"
+          security unlock-keychain -p "$pass" "$kc"
+          security list-keychains -d user -s "$kc"
+          security default-keychain -d user -s "$kc"
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/disk" *.dmg
+          ditto "$RUNNER_TEMP/disk/MailPilot.app" "$RUNNER_TEMP/MailPilot.app"
+          hdiutil detach "$RUNNER_TEMP/disk"
+          exe="$RUNNER_TEMP/MailPilot.app/Contents/MacOS/MailPilot"
+          arch -arm64 "$exe" --ui-test
+          arch -arm64 "$exe" --diagnostics
+          arch -arm64 "$exe" health | grep LOGIN_REQUIRED

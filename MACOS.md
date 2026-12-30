@@ -1,17 +1,14 @@
 # MailPilot for Mac · 安装与 DHwork 接入
 
-普通用户请下载下方 **DMG 安装包**，不需要终端、Git、Xcode、Python 或 Homebrew。请使用 beta.2 或更新版本。beta.1 在全新电脑上可能因配置目录不存在而启动失败。
+普通用户请下载下方 **DMG 安装包**，不需要终端、Git、Xcode、Python 或 Homebrew。
 
 ## 第一步 · 选择安装包
 
-打开左上角苹果菜单 → 关于本机，按“芯片”或“处理器”选择。
+**[下载 MailPilot for Mac · 通用安装包](https://github.com/RicardoXu2001/MailPilot-MCP/releases/download/mac-v0.4.0-beta.3/MailPilot-macOS-universal2.dmg)**
 
-| 关于本机显示 | 点击下载 |
-| --- | --- |
-| Apple M 系列，例如 M1、M2、M3、M4 | [MailPilot · Apple 芯片](https://github.com/RicardoXu2001/MailPilot-MCP/releases/download/mac-v0.4.0-beta.2/MailPilot-macOS-arm64.dmg) |
-| Intel | [MailPilot · Intel](https://github.com/RicardoXu2001/MailPilot-MCP/releases/download/mac-v0.4.0-beta.2/MailPilot-macOS-x86_64.dmg) |
+Apple 芯片和 Intel Mac 使用同一份安装包，无需选择型号。
 
-在 [GitHub 预发布页](https://github.com/RicardoXu2001/MailPilot-MCP/releases/tag/mac-v0.4.0-beta.2) 可查看 SHA-256 文件。不要下载 Source code。只从本项目发布页下载。测试版使用本地临时签名，尚无 Apple Developer ID 签名和公证。macOS 可能阻止打开，遇到警告请参阅 [Apple 官方说明](https://support.apple.com/zh-cn/102445)，公司设备请先确认 IT 政策。不要关闭系统安全防护。
+在 [GitHub 预发布页](https://github.com/RicardoXu2001/MailPilot-MCP/releases/tag/mac-v0.4.0-beta.3) 可查看 SHA-256 文件。不要下载 Source code。只从本项目发布页下载。测试版使用本地临时签名，尚无 Apple Developer ID 签名和公证。macOS 可能阻止打开，遇到警告请参阅 [Apple 官方说明](https://support.apple.com/zh-cn/102445)，公司设备请先确认 IT 政策。不要关闭系统安全防护。
 
 1. 打开 DMG，将 **MailPilot** 拖入同一窗口的 **Applications（应用程序）**。
 2. 推出安装盘，再从“应用程序”双击 MailPilot。不要从安装盘直接运行。

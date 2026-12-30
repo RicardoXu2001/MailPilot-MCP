@@ -6,7 +6,7 @@ Search Gmail, read conversations and prepare replies from an MCP client. By defa
 
 ## Mac desktop app
 
-Download the test build for [Apple Silicon](https://github.com/RicardoXu2001/MailPilot-MCP/releases/download/mac-v0.4.0-beta.2/MailPilot-macOS-arm64.dmg) or [Intel](https://github.com/RicardoXu2001/MailPilot-MCP/releases/download/mac-v0.4.0-beta.2/MailPilot-macOS-x86_64.dmg). Drag MailPilot to Applications, eject the DMG, then launch it from Applications. The app bundles Python, Tk and the MCP runtime. Supply your own Google Desktop OAuth client JSON, authorize Gmail, then import the generated mcp.json in your host. The beta is ad hoc signed and has no Apple Developer ID signature or notarization. Follow your organization's installation policy.
+Download the [universal Mac installer](https://github.com/RicardoXu2001/MailPilot-MCP/releases/download/mac-v0.4.0-beta.3/MailPilot-macOS-universal2.dmg) for Apple Silicon and Intel. Drag MailPilot to Applications, eject the DMG, then launch it from Applications. The app bundles Python, Tk and the MCP runtime. Supply your own Google Desktop OAuth client JSON, authorize Gmail, then import the generated mcp.json in your host. The beta is ad hoc signed and has no Apple Developer ID signature or notarization. Follow your organization's installation policy.
 
 ## macOS from source
 
