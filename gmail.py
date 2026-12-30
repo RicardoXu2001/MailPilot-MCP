@@ -1,4 +1,6 @@
 import base64
+import hashlib
+import functools
 import json
 import os
 import re
@@ -16,6 +18,7 @@ from pathlib import Path
 import requests
 import win32crypt
 from google.auth.transport.requests import Request
+from google.auth.exceptions import TransportError
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 
@@ -173,18 +176,44 @@ def login(client_file, access, resume=False):
 def connect():
     if not AUTH.exists():
         raise Problem("LOGIN_REQUIRED")
-    info = json.loads(unseal(AUTH.read_bytes()))
+    blob = AUTH.read_bytes()
+    info = json.loads(unseal(blob))
+    binding = hashlib.sha256(blob).hexdigest()
+    cache = AUTH.with_name("access.dpapi")
+    if cache.exists():
+        try:
+            entry = json.loads(unseal(cache.read_bytes()))
+            if entry["binding"] == binding:
+                info["creds"].update(token=entry["token"], expiry=entry["expiry"])
+        except Exception:
+            pass  # A stale or unreadable access cache is disposable.
     creds = Credentials.from_authorized_user_info(info["creds"], SCOPES)
-    return Gmail(creds, info["account"], info["access"])
+    api = Gmail(creds, info["account"], info["access"])
+    api.binding = binding
+    return api
 
 
 class Gmail:
     def __init__(self, creds, account=None, access="private"):
         self.creds, self.account, self.access = creds, account, access
+        self.binding = None
 
     def headers(self):
         if not self.creds.valid:
-            self.creds.refresh(Request())
+            with requests.Session() as session:
+                refresh = functools.partial(Request(session=session), timeout=(5, 12))
+                for attempt in range(3):
+                    try:
+                        self.creds.refresh(refresh)
+                        break
+                    except TransportError:
+                        if attempt == 2:
+                            raise Problem("TOKEN_REFRESH_NETWORK_ERROR") from None
+                        time.sleep(1 + attempt)
+            if self.binding and AUTH.exists():
+                data = json.loads(self.creds.to_json())
+                save_encrypted(AUTH.with_name("access.dpapi"), dict(
+                    binding=self.binding, token=data["token"], expiry=data["expiry"]))
         return {"Authorization": "Bearer " + self.creds.token}
 
     def get(self, path, **params):

@@ -1,0 +1,19 @@
+# Copy to the active data directory as automation.toml. Manual disables all automatic sends.
+mode = "manual"
+account = "sender@example.com"
+daily_limit = 3
+
+# Optional. Both trusted and auto allow drafts matching these exact destination/prefix pairs.
+# Delete all [[rules]] sections for a scheduler-only setup.
+[[rules]]
+to = "reports@example.org"
+subject_prefix = "[Daily] "
+
+# Only auto + schedule --execute runs jobs. Times use the Windows local clock.
+[[jobs]]
+name = "weekday-reminder"
+weekdays = [1, 2, 3, 4, 5]
+at = "18:00"
+to = "sender@example.com"
+subject = "Reminder {date}"
+body = "Please review the daily report for {date}."

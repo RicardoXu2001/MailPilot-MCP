@@ -166,6 +166,10 @@ class Outbox:
             return
         if not self.transition(ident, "WAITING", "SUBMITTING"):
             return
+        self.submit(ident, raw, thread)
+
+    def submit(self, ident, raw, thread):
+        """Only the caller that atomically claimed SUBMITTING may invoke this."""
         try:
             mid = self.api.send(raw, thread)
         except Problem as e:
@@ -174,7 +178,7 @@ class Outbox:
             self.transition(ident, "SUBMITTING", "UNKNOWN")
         else:
             self.transition(ident, "SUBMITTING", "ACCEPTED", mid)
-        self.status(ident)
+        return self.status(ident)
 
     def status(self, ident):
         row = self.row(ident)

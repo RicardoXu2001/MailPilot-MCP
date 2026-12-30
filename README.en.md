@@ -2,11 +2,11 @@
 
 [中文说明](README.md)
 
-Search Gmail, read conversations and prepare replies from an MCP client. Sending requires a click in a separate Windows preview. Gmail submission and verification of the SENT label are tracked separately.
+Search Gmail, read conversations and prepare replies from an MCP client. By default sending requires a click in a separate Windows preview. Gmail submission and verification of the SENT label are tracked separately.
 
 ## Already connected?
 
-Run `.\.env314\Scripts\python.exe mailpilot.py health` from the project root. If connected is true, reuse the saved login. **Every send still requires a local click**, including replies and self-tests. Changing read policy or granting host tool permissions does not disable the confirmation window.
+Run `.\.env314\Scripts\python.exe mailpilot.py health` from the project root. If connected is true, reuse the saved login. Manual sends, replies and self-tests require a local click. See the opt-in automation rules below. Changing read policy or granting host tool permissions does not disable the confirmation window.
 
 ## Quick start
 
@@ -33,7 +33,7 @@ Keep the console open. If Chrome does not open, copy the Google URL into your br
 
 Merge the generated configs/mcp.json into a client using mcpServers, configs/codex.toml into a TOML client or configs/vscode.json into a servers configuration. All use absolute paths. For Streamable HTTP set MAILPILOT_HTTP_TOKEN to a random alphanumeric secret of at least 32 characters, run the same script with the http argument and connect to http://127.0.0.1:18768/mcp with a Bearer header. Browser origins are rejected.
 
-After reloading the host, verify discovery of eight tools. Call mail_health and mail_search with limit 1, then mail_read with the returned message ID and body set to false. Use headers or full for this test.
+After reloading the host, verify discovery of ten tools. Call mail_health and mail_search with limit 1, then mail_read with the returned message ID and body set to false. Use headers or full for this test.
 
 ## Privacy and verification
 
@@ -50,9 +50,16 @@ Run .\.env314\Scripts\python.exe -m pytest -q for isolated tests with simulated 
 - For PROFILE_PENDING or a connection failure after Authorization saved, run `.\.env314\Scripts\python.exe mailpilot.py login --resume` followed by health. The pending credentials are encrypted locally. If access was revoked, run a fresh login without --resume.
 - If WAITING persists, check the desktop for the five-minute confirmation window. For ACCEPTED or UNKNOWN, check the original operation ID and Gmail Sent before considering any new draft.
 
-## Unattended delivery roadmap
+## Opt-in automation
 
-Scheduled delivery is not implemented. A future daily report could run under a revocable local policy specifying the sender, allowed recipients, template, data sources, schedule and daily limit. The scheduler would deduplicate by job and date, pause on uncertain outcomes and request confirmation for changes outside the policy. It would require a running machine, network and access to credentials. External Google apps in Testing that request these Gmail scopes normally receive refresh tokens expiring in [seven days](https://developers.google.com/identity/protocols/oauth2#expiration).
+Run `.\.env314\Scripts\python.exe mailpilot.py policy-init` to create a manual-only policy and print its location. Edit the local copy of [the example](automation.example.toml), set the exact sending account and remove unused entries. Check the result with the policy command or mail_policy_status. Setting mode to manual stops new automatic submissions.
+
+- **trusted** enables mail_auto_send for single-recipient plain-text drafts with an exact recipient and case-sensitive subject prefix from the same rule. All clients sharing the policy can supply custom text. Replies, CC, BCC and sensitive keyword matches require manual review. Rules cannot be changed through MCP.
+- Pass draft_id alone to check eligibility. Only pass execute=true with explicit authorization to submit without a local dialog. The manual tool always prompts.
+- **auto** additionally enables scheduled templates using {date}. Remove all rules for scheduler-only use. Run `.\.env314\Scripts\python.exe mailpilot.py schedule --once` to check jobs due this minute. Dry runs create a local draft. Use schedule --execute for a live worker or schedule --once --execute once per minute in Windows Task Scheduler under the same user. The worker uses local time (Monday = 1), skips missed minutes and runs independently of the host.
+- Daily quotas cover automatic submission attempts. Same-day duplicate payloads and unresolved previous submissions block new sends. Check unresolved operation IDs using mail_send_status. Use the history command for the latest 30 automatic attempts. The live scheduler rechecks unresolved records without resending. The encrypted access.dpapi cache is bound to the saved login.
+
+External Google apps in Testing that request these Gmail scopes normally receive refresh tokens expiring in [seven days](https://developers.google.com/identity/protocols/oauth2#expiration).
 
 ## Triage and replies
 

@@ -20,3 +20,9 @@ description: Use MailPilot MCP to triage Gmail, summarize project conversations,
 仅分析时停在总结。拟稿时沿用对方语言，逐项回应，未知的金额、进度和日期应保留为待核实项。信息不足先在聊天中预览。用户要求保存草稿且内容明确时，调用 mail_prepare，为单人回复提供 request_id、body 和对应来信的 reply_to_id。核对预览中的 Reply-To、抄送及外域地址。修改前先撤销旧草稿，确认 CANCELLED 后换新 request_id。
 
 只有用户明确要求发送指定版本时才调用 mail_request_send。提示用户核对本地窗口，再用 mail_send_status 查询。UNKNOWN 或 ACCEPTED 时只核验原操作。SENT_VERIFIED 表示 Gmail 已发送中查到记录，不能据此推断对方已收到或已读。
+
+## 免确认发送
+
+先调用 mail_policy_status。日常拟稿、预览、询问配置和测试默认不发送。只有用户明确要求对指定内容执行免确认发送且本地策略允许时，才对同一份草稿调用 mail_auto_send。先省略 execute 检查，返回 ELIGIBLE 后才传 execute=true 提交。普通发送继续走 mail_request_send。未获免确认授权时，不改写收件人、主题、正文或本机策略来绕过限制。
+
+遇到 DAILY_LIMIT、DUPLICATE_TODAY 或 PREVIOUS_SEND_UNRESOLVED 时停止，检查原操作记录。不要自动创建另一份草稿或换用其他邮件工具。定时任务由本机独立调度器执行，不要在宿主中重复提交。

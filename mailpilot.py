@@ -11,8 +11,10 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 from google.auth.exceptions import RefreshError
 import requests
+from pydantic import StrictBool
 
 import gmail
+import automation
 from triage import analyze
 from outbox import Outbox
 
@@ -51,7 +53,20 @@ def mail_health() -> dict:
     if api.get("profile")["emailAddress"] != api.account:
         raise gmail.Problem("ACCOUNT_CHANGED")
     return dict(connected=True, account=api.account[0] + "***", read_policy=api.access,
-                send="local confirmation required", verification="SENT label")
+                send="mail_request_send requires confirmation; check mail_policy_status for automation",
+                verification="SENT label")
+
+
+@tool
+def mail_policy_status() -> dict:
+    """Inspect local automation mode and limits. No recipients or template contents are exposed."""
+    return automation.summary(Outbox(gmail.connect()))
+
+
+@tool
+def mail_auto_send(draft_id: str, execute: StrictBool = False) -> dict:
+    """Dry run by default. Only with explicit send intent set execute=true for a locally trusted draft. No dialog on success. Never retry uncertain sends."""
+    return automation.process(Outbox(gmail.connect()), draft_id, execute=execute)
 
 
 @tool
@@ -79,6 +94,8 @@ def mail_triage(thread_id: str, include_body: bool = False) -> dict:
 def mail_prepare(request_id: str, body: str, to: list[str] = [], subject: str = "",
                  cc: list[str] = [], bcc: list[str] = [], reply_to_id: str = "") -> dict:
     """Create an immutable local draft. Reuse request_id only for identical retries. For reply provide only request_id, body and reply_to_id."""
+    if request_id.startswith("scheduled/"):
+        raise gmail.Problem("RESERVED_REQUEST_ID")
     return Outbox(gmail.connect()).prepare(**locals())
 
 
@@ -161,18 +178,52 @@ def config():
         k + " = " + json.dumps(v, ensure_ascii=False) + "\n" for k, v in spec.items()), encoding="utf8")
 
 
+def run_scheduler(once, execute):
+    """Reopen credentials and policy on every pass, including after logout."""
+    print("MailPilot scheduler", "LIVE" if execute else "DRY RUN", flush=True)
+    while True:
+        try:
+            result = automation.tick(Outbox(gmail.connect()), execute)
+            if result or once:
+                print(json.dumps(result), flush=True)
+        except Exception as exc:
+            if once:
+                raise
+            print(str(exc) if isinstance(exc, gmail.Problem) else type(exc).__name__, flush=True)
+        if once:
+            break
+        time.sleep(20)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", nargs="?", default="stdio",
-                        choices=["stdio", "http", "login", "logout", "config", "health", "self-test"])
+                        choices=["stdio", "http", "login", "logout", "config", "health", "self-test",
+                                 "policy", "policy-init", "schedule", "history"])
+    parser.add_argument("--once", action="store_true", help="Check due jobs once and exit")
+    parser.add_argument("--execute", action="store_true", help="Enable live scheduled sends")
     parser.add_argument("--client")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--access", choices=["private", "headers", "full"], default="private")
     parser.add_argument("--port", type=int, default=18768)
     args = parser.parse_args()
-    if args.action == "login":
+    if args.action == "policy-init":
+        gmail.HOME.mkdir(parents=True, exist_ok=True)
+        path = gmail.HOME / "automation.toml"
+        if not path.exists():
+            with path.open("x", encoding="utf-8") as f:
+                f.write(Path(__file__).with_name("automation.example.toml").read_text(encoding="utf-8-sig"))
+        print(path)
+    elif args.action == "policy":
+        print(json.dumps(automation.summary(Outbox(gmail.connect()))))
+    elif args.action == "history":
+        print(json.dumps(automation.history(Outbox(gmail.connect())), indent=2))
+    elif args.action == "schedule":
+        run_scheduler(args.once, args.execute)
+    elif args.action == "login":
         gmail.login(args.client, args.access, resume=args.resume)
     elif args.action == "logout":
+        gmail.AUTH.with_name("access.dpapi").unlink(missing_ok=True)
         gmail.PENDING.unlink(missing_ok=True)
         gmail.AUTH.unlink(missing_ok=True)
     elif args.action == "self-test":

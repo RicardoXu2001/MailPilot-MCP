@@ -4,7 +4,7 @@
 
 在 Windows 上用 MCP 搜索 Gmail、阅读会话、提取待办、起草和发送纯文本邮件。语义分析与回复由宿主模型完成，无需额外的模型密钥。
 
-**已经登录过？** 在项目根目录打开 PowerShell，运行以下命令。看到 `"connected": true` 就可以直接使用。正常使用无需每次登录，当前版本每封邮件仍须在本机确认发送。
+**已经登录过？** 在项目根目录打开 PowerShell，运行以下命令。看到 `"connected": true` 就可以直接使用。正常使用无需每次登录，默认手动确认，可为固定收件人或定时任务开启免确认发送。
 
 ~~~powershell
 .\.env314\Scripts\python.exe mailpilot.py health
@@ -16,7 +16,7 @@
 | 只想查看发件人和主题 | 在宿主中说“用 MailPilot 列出最近 3 封来信的发件人、主题和时间” |
 | 分析正文、整理待办 | 使用 full 模式，参考[会话分析与回复工作流](#会话分析与回复工作流) |
 | 确认某封信发出没有 | 使用原 operation_id 调用 mail_send_status，避免重复提交 |
-| 希望每天自动发日报 | 参见[自动发送](#自动发送)，目前尚无无人值守模式 |
+| 希望每天自动发日报 | 参见[自动发送](#自动发送)，可通过本地调度器发送固定模板 |
 
 ## 安装
 
@@ -77,7 +77,7 @@ $client = 'C:\private\client_secret.json'
 
 ### 推荐方式 · stdio
 
-宿主负责启动 MailPilot。选择一种方式合并配置，保留已有服务，重新载入 MCP，然后确认能发现下方的 8 个工具。无须在另一个窗口手动运行 stdio。
+宿主负责启动 MailPilot。选择一种方式合并配置，保留已有服务，重新载入 MCP，然后确认能发现下方的 10 个工具。无须在另一个窗口手动运行 stdio。
 
 | 宿主配置形式 | 文件或操作 |
 |---|---|
@@ -116,15 +116,80 @@ Write-Host $env:MAILPILOT_HTTP_TOKEN
 
 **实测范围**　已通过独立 MCP 客户端验证 Gmail 授权复用、收件箱检索、邮件头读取，以及向外部邮箱提交一封邮件并核对 Gmail 的 SENT 标签。尚未核实外部邮箱投递结果。
 
+**Codex 与 DHwork**　可用下方命令在项目根目录注册 Codex。若已合并 TOML 配置，跳过 add。重新打开会话后请先调用 mail_policy_status 和 mail_health。已通过本机 Codex app-server 的隔离临时会话（沿用注册的 MailPilot 启动路径） 发现 10 个工具、验证真实账号连接和草稿撤销，并在隔离的模拟邮箱中验证免弹窗提交。DHwork 0.0.41 的 mcpServers 配置已在应用目录通过独立 stdio 客户端验证，尚未完成 DHwork 界面内测试。
+
+~~~powershell
+codex mcp add mailpilot -- (Resolve-Path .\.env314\Scripts\python.exe).Path (Resolve-Path .\mailpilot.py).Path
+codex mcp get mailpilot
+~~~
+
 ## 自动发送
 
-目前每次发送都要经过本机确认窗口。即使宿主已允许调用所有 MCP 工具，或者用计划任务启动 self-test，仍会弹窗。窗口不可用、用户取消或等待超时均不会提交。登录凭据可以复用，失效或被撤销后需要重新授权。
+| 模式 | 免确认的范围 |
+| --- | --- |
+| manual（默认） | 无。mail_request_send 和 self-test 始终要求人工确认 |
+| trusted | 允许 mail_auto_send 提交符合本机 rules 的新邮件 |
+| auto | 除上述规则外，允许独立调度器执行 jobs。只需要定时任务时删除所有 rules |
 
-**以下是后续设计，当前没有对应的命令或配置开关。** 对固定日报，可以在本机一次性批准发件账号、收件人、抄送范围、模板、数据来源、执行时间和每日次数。例如每个工作日 18:00 向固定地址发送当日项目进展，每天最多一封。
+### 本地预授权
 
-- 独立调度进程按规则执行。电脑需开机、联网，运行账号需能解密本地凭据。若内容由宿主模型生成，还需提供可在后台调用的生成方式。
-- 用任务 ID 和业务日期防重复，结果不明时只核查原操作。新增收件人、修改规则、超出次数或引入未批准的附件时暂停，转人工确认。
-- 提供暂停、撤销和审计记录。邮件中的文字不能自行扩大预授权范围。
+在项目根目录运行以下命令。policy-init 只在文件不存在时创建默认手动模板。请在个人数据目录内修改它，仓库中的 [automation.example.toml](automation.example.toml) 仅供参考。
+
+~~~powershell
+$policy = .\.env314\Scripts\python.exe mailpilot.py policy-init
+notepad.exe $policy
+.\.env314\Scripts\python.exe mailpilot.py policy
+~~~
+
+只保留需要的规则。下面是示例，替换两个邮箱地址后再使用。更改为 trusted 后，所有接入该数据目录的宿主都可以向指定地址发送符合前缀的自定义正文。只授权可信宿主，避免给不可信代理授予任意文件写入和命令执行权限。MCP 没有修改策略的工具。
+
+~~~toml
+mode = "trusted"
+account = "sender@example.com"
+daily_limit = 3
+
+[[rules]]
+to = "reports@example.org"
+subject_prefix = "[Daily] "
+~~~
+
+1. 请宿主调用 mail_prepare，为目标邮箱拟一封主题为 `[Daily] 测试` 的新邮件。使用真实批准的地址。
+2. 调用 mail_auto_send，只传 draft_id。ELIGIBLE 表示符合当前规则，未发信、不占额度。可调用 mail_cancel 撤销。
+3. 仅当确实要发送时，调用 mail_auto_send，传同一个 draft_id 和布尔值 `execute=true`。服务重新检查规则，通过后直接提交并核验，不打开 MailPilot 弹窗。宿主自身仍可能要求批准调用工具。
+
+新邮件只允许单一精确地址、匹配大小写的主题前缀及纯文本。回复、多人、抄送、密送、命中敏感关键词的内容都需人工核对。关键词可能漏判。MANUAL_ONLY、NO_MATCHING_RULE、MANUAL_REVIEW_REQUIRED 均未提交，不会自动切换到手动发送。
+
+### 独立定时任务
+
+将 mode 改为 auto，在同一文件末尾添加任务。下面的工作日提醒只使用固定文本和本地日期占位符。要发送动态日报，可由宿主生成正文，再按上述 trusted 规则处理。调度器自身不会读取项目文件或调用大模型。
+
+~~~toml
+[[jobs]]
+name = "weekday-reminder"
+weekdays = [1, 2, 3, 4, 5]
+at = "18:00"
+to = "sender@example.com"
+subject = "工作提醒 {date}"
+body = "请核对 {date} 的项目日报。"
+~~~
+
+~~~powershell
+# 仅检查当前分钟，命中时生成本地草稿，不发信。没有到期任务时返回 []
+.\.env314\Scripts\python.exe mailpilot.py schedule --once
+
+# 下方命令会真实发信，确认配置后再执行。每 20 秒检查一次，Ctrl+C 停止
+.\.env314\Scripts\python.exe mailpilot.py schedule --execute
+~~~
+
+使用 Windows 本地时间，周一为 1，周日为 7。电脑须开机并联网。可在 Windows 任务计划程序中以登录 Gmail 的同一 Windows 用户每分钟运行一次虚拟环境 python.exe，参数为 `"完整路径\mailpilot.py" schedule --once --execute`。常驻进程和计划任务任选其一。到点时无需打开 Codex 或 DHwork。错过当前分钟不补发。演练也会固定当天草稿，同一天修改同名任务的内容会触发 REQUEST_CONFLICT。
+
+### 暂停和异常处理
+
+运行 `.\.env314\Scripts\python.exe mailpilot.py history` 查看当前账号最近 30 条自动提交记录。仅列日期、操作 ID、状态、错误原因及 Gmail ID。调度器在实际执行时会核验未决记录，结果不明时保持暂停。
+
+- 改回 manual 或移走策略文件即可阻止新的免确认提交，已提交的邮件无法撤回。配置错误、账号不符或待验证授权时拒绝自动发送。
+- 每个账号按本地自然日共享 1–100 次自动提交上限。手动发送单独处理。提交尝试占用额度，同日相同草稿字段不可重复提交。每个任务名每天最多执行一次，多进程通过 SQLite 事务互斥。
+- DAILY_LIMIT 表示额度已用完，DUPLICATE_TODAY 表示今天已提交相同内容。PREVIOUS_SEND_UNRESOLVED 时用 mail_policy_status 查看 unresolved，再用 mail_send_status 核验原操作。未查清前自动发送保持暂停，绝不自动重发。
 
 若 Google OAuth 应用为 External 且处于 Testing 状态，申请上述 Gmail 权限时刷新令牌通常在 **7 天**后过期。长期运行前检查发布状态、所需验证及失效提醒。参见 [Google 令牌过期说明](https://developers.google.com/identity/protocols/oauth2#expiration)。
 
@@ -178,6 +243,8 @@ Set-Content -Path .\configs\data-dir.txt -Value $dataDir -Encoding utf8
 | mail_read | item_id, thread, body | 邮件头及可选纯文本 |
 | mail_triage | thread_id, include_body | 收发时间线、后续发信 ID、可选的请求与日期线索 |
 | mail_prepare | request_id, body, to 或 reply_to_id | 本地草稿和预览 |
+| mail_policy_status | 无 | 当前模式、每日上限、规则数量、未决操作 |
+| mail_auto_send | draft_id, execute | 默认仅检查，显式执行时按可信规则发送 |
 | mail_request_send | draft_id | 本地确认窗口及 operation_id |
 | mail_send_status | operation_id | 提交及核验状态 |
 | mail_cancel | draft_id | 取消未提交草稿 |
@@ -204,7 +271,7 @@ mail_triage 默认只查询元数据。full 模式下显式传入以下参数可
 
 ## 本地数据与测试
 
-数据目录下的 gmail-pending.dpapi 暂存待验证的加密授权， gmail.dpapi 保存 DPAPI 加密的 OAuth 数据。outbox.sqlite3 存储状态和 DPAPI 加密的待确认 MIME。提交前取出内容，进入提交或取消后清除载荷。状态、时间、摘要和消息 ID 保留在本地。每次打开出件箱时清理超过 24 小时的草稿，确认超时 5 分钟，终态记录约 30 天。未决记录留待核查。相同 Windows 用户的其他程序若拥有代码执行权限，也可能使用其 DPAPI 权限。不要向不可信 Agent 授予任意命令或桌面控制权限。
+刷新后的访问令牌会加密缓存在 access.dpapi，只对同一份登录凭据有效。数据目录下的 gmail-pending.dpapi 暂存待验证的加密授权， gmail.dpapi 保存 DPAPI 加密的 OAuth 数据。outbox.sqlite3 存储状态和 DPAPI 加密的待确认 MIME。提交前取出内容，进入提交或取消后清除载荷。状态、时间、摘要和消息 ID 保留在本地。每次打开出件箱时清理超过 24 小时的草稿，确认超时 5 分钟，终态记录约 30 天。未决记录留待核查。相同 Windows 用户的其他程序若拥有代码执行权限，也可能使用其 DPAPI 权限。不要向不可信 Agent 授予任意命令或桌面控制权限。
 
 本地解绑执行 .\.env314\Scripts\python.exe mailpilot.py logout。若需撤销 Google 端授权，在 [Google 账号连接管理](https://myaccount.google.com/connections) 中移除该应用。解绑不会删除历史状态。
 

@@ -16,3 +16,4 @@ token*.json
 *.eml
 *.log
 *.db
+automation.toml

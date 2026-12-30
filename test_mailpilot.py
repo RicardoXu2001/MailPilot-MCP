@@ -138,9 +138,9 @@ async def check(streams):
     async with ClientSession(*streams[:2]) as client:
         await client.initialize()
         tools = (await client.list_tools()).tools
-        assert len(tools) == 8
+        assert len(tools) == 10
         for tool in tools:
-            args = {"mail_triage":{"thread_id":"abc"}, "mail_cancel":{"draft_id":"fake"}, "mail_read":{"item_id":"abc"}, "mail_prepare":{"request_id":"q","body":"x"},
+            args = {"mail_auto_send":{"draft_id":"fake"}, "mail_triage":{"thread_id":"abc"}, "mail_cancel":{"draft_id":"fake"}, "mail_read":{"item_id":"abc"}, "mail_prepare":{"request_id":"q","body":"x"},
                     "mail_request_send":{"draft_id":"fake"}, "mail_send_status":{"operation_id":"fake"}}
             result = await client.call_tool(tool.name, args.get(tool.name, {}))
             assert not result.isError, result
