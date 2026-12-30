@@ -151,7 +151,7 @@ async def check(streams):
 def test_stdio(tmp_path):
     async def run():
         params = StdioServerParameters(command=sys.executable, args=[SCRIPT],
-            cwd=str(tmp_path), env={"LOCALAPPDATA":str(tmp_path)})
+            cwd=str(tmp_path), env={"LOCALAPPDATA":str(tmp_path), "MAILPILOT_HOME":str(tmp_path)})
         async with stdio_client(params) as streams:
             await check(streams)
     asyncio.run(run())
@@ -164,7 +164,7 @@ def test_http(tmp_path):
     url = f"http://127.0.0.1:{port}/mcp"
     token = secrets.token_hex(32)
     proc = subprocess.Popen([sys.executable, SCRIPT, "http", "--port",str(port)],
-        env=dict(os.environ, LOCALAPPDATA=str(tmp_path), MAILPILOT_HTTP_TOKEN=token),
+        env=dict(os.environ, LOCALAPPDATA=str(tmp_path), MAILPILOT_HOME=str(tmp_path), MAILPILOT_HTTP_TOKEN=token),
         creationflags=subprocess.CREATE_NO_WINDOW)
     async def run():
         async with httpx.AsyncClient(trust_env=False) as client:
@@ -212,3 +212,85 @@ def test_mock_self_test(box, monkeypatch, capsys):
     monkeypatch.setattr(box.api, "get", lambda *a, **kw: dict(emailAddress=box.api.account, messages=[{}]), raising=False)
     mailpilot.self_test()
     assert "INBOX_VERIFIED" in capsys.readouterr().out and box.api.count == 1
+
+
+def test_storage_probe_leaves_credentials_intact(tmp_path, monkeypatch):
+    monkeypatch.setattr(gmail, "HOME", tmp_path)
+    saved = tmp_path / "gmail.dpapi"
+    saved.write_bytes(b"existing")
+    gmail.check_storage()
+    assert list(tmp_path.iterdir()) == [saved]
+    assert saved.read_bytes() == b"existing"
+
+
+def test_denied_storage_stops_before_browser(tmp_path, monkeypatch):
+    monkeypatch.setattr(gmail, "HOME", tmp_path)
+    def denied(*args, **kwargs):
+        raise PermissionError()
+    monkeypatch.setattr(gmail.tempfile, "TemporaryDirectory", denied)
+    with pytest.raises(gmail.Problem, match="STORAGE_CHECK_FAILED"):
+        gmail.login("unused.json", "headers")
+
+
+def test_login_resumes_after_profile_connection_errors(tmp_path, monkeypatch):
+    from unittest.mock import Mock
+    from datetime import datetime, timedelta, timezone
+    import requests
+    monkeypatch.setattr(gmail, "HOME", tmp_path)
+    monkeypatch.setattr(gmail, "AUTH", tmp_path / "gmail.dpapi")
+    monkeypatch.setattr(gmail, "PENDING", tmp_path / "gmail-pending.dpapi")
+    monkeypatch.setattr(gmail.time, "sleep", lambda _: None)
+    credentials = gmail.Credentials("fake", refresh_token="mock-refresh", client_id="mock",
+        client_secret="fake", token_uri="https://oauth2.googleapis.com/token", scopes=gmail.SCOPES,
+        expiry=datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=1))
+    flow = Mock(client_type="installed", client_config={"token_uri":gmail.TOKEN_URL})
+    monkeypatch.setattr(gmail.TokenAdapter, "check", lambda *_: None)
+    flow.run_local_server.return_value = credentials
+    monkeypatch.setattr(gmail.InstalledAppFlow, "from_client_secrets_file", lambda *a, **kw: flow)
+    ok = Mock(status_code=200)
+    ok.json.return_value = {"emailAddress": "test@example.org"}
+    fetch = Mock(side_effect=[requests.ConnectionError()] * 6 + [ok])
+    monkeypatch.setattr(gmail.requests, "get", fetch)
+    with pytest.raises(gmail.Problem, match="PROFILE_NETWORK_ERROR"):
+        gmail.login("mock", "headers", resume=True)
+    assert fetch.call_count == 4
+    assert not gmail.AUTH.exists() and b"mock-refresh" not in gmail.PENDING.read_bytes()
+    assert mailpilot.mail_health()["reason"] == "PROFILE_PENDING"
+    gmail.login(None, "private", resume=True)
+    assert not gmail.PENDING.exists() and gmail.connect().account == "test@example.org"
+    assert gmail.connect().access == "headers"
+    assert fetch.call_count == 7 and flow.run_local_server.call_count == 1
+
+
+def test_token_probe_retries_without_exposing_code(monkeypatch):
+    import requests
+    calls = []
+    def fake(self, request, **kwargs):
+        calls.append(request.method)
+        if request.method == "HEAD":
+            assert not request.body and "Authorization" not in request.headers
+            if len(calls) < 3:
+                raise requests.ConnectionError()
+            response = requests.Response()
+            response.status_code = 404
+            response._content = b""
+            response._content_consumed = True
+            return response
+        raise requests.ConnectionError()
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", fake)
+    monkeypatch.setattr(gmail.time, "sleep", lambda _: None)
+    req = requests.Request("POST", gmail.TOKEN_URL, data={"code":"dummy"}).prepare()
+    with pytest.raises(gmail.Problem, match="TOKEN_EXCHANGE_INTERRUPTED"):
+        gmail.TokenAdapter().send(req)
+    assert calls == ["HEAD", "HEAD", "HEAD", "POST"]
+
+
+def test_failed_probe_blocks_browser_and_token(monkeypatch):
+    import requests
+    from unittest.mock import Mock
+    send = Mock(side_effect=requests.ConnectionError())
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+    monkeypatch.setattr(gmail.time, "sleep", lambda _: None)
+    with pytest.raises(gmail.Problem, match="TOKEN_UNREACHABLE"):
+        gmail.TokenAdapter().check({})
+    assert send.call_count == 4

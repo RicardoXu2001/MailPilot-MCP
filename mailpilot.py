@@ -43,6 +43,8 @@ def tool(fn):
 @tool
 def mail_health() -> dict:
     """Check Gmail authorization, local read policy and connectivity without sending."""
+    if gmail.PENDING.exists():
+        return dict(connected=False, reason="PROFILE_PENDING", next_action="login --resume")
     if not gmail.AUTH.exists():
         return dict(connected=False, reason="LOGIN_REQUIRED", transport_ready=True)
     api = gmail.connect()
@@ -164,14 +166,14 @@ def main():
     parser.add_argument("action", nargs="?", default="stdio",
                         choices=["stdio", "http", "login", "logout", "config", "health", "self-test"])
     parser.add_argument("--client")
+    parser.add_argument("--resume", action="store_true")
     parser.add_argument("--access", choices=["private", "headers", "full"], default="private")
     parser.add_argument("--port", type=int, default=18768)
     args = parser.parse_args()
     if args.action == "login":
-        if not args.client:
-            parser.error("login requires --client PATH")
-        gmail.login(args.client, args.access)
+        gmail.login(args.client, args.access, resume=args.resume)
     elif args.action == "logout":
+        gmail.PENDING.unlink(missing_ok=True)
         gmail.AUTH.unlink(missing_ok=True)
     elif args.action == "self-test":
         self_test()
@@ -191,4 +193,11 @@ if __name__ == "__main__":
     except gmail.Problem as exc:
         sys.exit(str(exc))
     except Exception as exc:
+        if sys.argv[1:2] == ["login"]:
+            import traceback
+            frames = traceback.extract_tb(exc.__traceback__)
+            for frame in frames:
+                print(f"{Path(frame.filename).name}:{frame.lineno} {frame.name}", file=sys.stderr)
+            if getattr(exc, "winerror", None):
+                print("Windows error", exc.winerror, file=sys.stderr)
         sys.exit("MailPilot startup/auth failed: " + type(exc).__name__)

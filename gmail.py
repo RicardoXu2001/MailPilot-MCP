@@ -2,7 +2,12 @@ import base64
 import json
 import os
 import re
+import subprocess
+import sys
+import tempfile
+import time
 import uuid
+import webbrowser
 from email import policy
 from email.parser import BytesParser
 from email.utils import getaddresses
@@ -15,9 +20,18 @@ from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 
 HOME = Path(os.getenv("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "MailPilot"
+_location = Path(__file__).resolve().parent / "configs" / "data-dir.txt"
+if os.getenv("MAILPILOT_HOME"):
+    HOME = Path(os.environ["MAILPILOT_HOME"])
+elif _location.is_file():
+    HOME = Path(_location.read_text(encoding="utf-8-sig").strip())
+if not HOME.is_absolute():
+    raise ValueError("MailPilot data directory must be absolute")
 AUTH = HOME / "gmail.dpapi"
+PENDING = HOME / "gmail-pending.dpapi"
 SCOPES = ["https://www.googleapis.com/auth/gmail." + x for x in ("readonly", "send")]
 API = "https://gmail.googleapis.com/gmail/v1/users/me/"
+TOKEN_URL = "https://oauth2.googleapis.com/token"
 
 
 def seal(data):
@@ -32,22 +46,128 @@ class Problem(Exception):
     pass
 
 
-def login(client_file, access):
+class TokenAdapter(requests.adapters.HTTPAdapter):
+    """Check the same TLS connection without sending the single-use code."""
+
+    def check(self, proxies):
+        for attempt in range(4):
+            try:
+                probe = requests.Request("HEAD", TOKEN_URL).prepare()
+                with super().send(probe, proxies=proxies, timeout=(4, 5)) as response:
+                    response.content
+                    if response.status_code in (200, 400, 404, 405):
+                        return
+            except requests.exceptions.SSLError:
+                raise Problem("TOKEN_TLS_ERROR: check the HTTPS connection.")
+            except (requests.ConnectionError, requests.Timeout):
+                pass
+            if attempt < 3:
+                time.sleep(1 + attempt)
+        raise Problem("TOKEN_UNREACHABLE: check network and proxy. No code submitted.")
+
+    def send(self, request, **kwargs):
+        if request.url != TOKEN_URL or request.method != "POST":
+            raise Problem("UNEXPECTED_TOKEN_REQUEST")
+        self.check(kwargs.get("proxies"))
+        kwargs["timeout"] = (6, 20)
+        try:
+            response = super().send(request, **kwargs)
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            raise Problem("TOKEN_EXCHANGE_INTERRUPTED: no token received. Start a new login.") from exc
+        if response.is_redirect:
+            response.close()
+            raise Problem("UNEXPECTED_TOKEN_REDIRECT")
+        return response
+
+
+class LoginBrowser:
+    def open(self, url, new=0, autoraise=True):
+        if not url.startswith("https://accounts.google.com/"):
+            raise Problem("INVALID_GOOGLE_AUTH_URL")
+        if sys.stdout.isatty():
+            print("If no tab opens, copy the entire URL into Chrome. Do not share it.\n",
+                  url, flush=True)
+        for root in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+            if root not in os.environ:
+                continue
+            chrome = Path(os.environ[root]) / "Google/Chrome/Application/chrome.exe"
+            if chrome.is_file():
+                try:
+                    subprocess.Popen([str(chrome), "--new-tab", url],
+                                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL)
+                    return True
+                except OSError:
+                    continue
+        return webbrowser.open_new_tab(url)
+
+
+def check_storage():
+    try:
+        HOME.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=HOME) as directory:
+            probe = Path(directory) / "probe"
+            probe.write_bytes(seal(b"MailPilot"))
+            saved = probe.replace(Path(directory) / "probe.dpapi")
+            if unseal(saved.read_bytes()) != b"MailPilot":
+                raise Problem("STORAGE_CHECK_FAILED")
+    except OSError as exc:
+        raise Problem(f"STORAGE_CHECK_FAILED ({type(exc).__name__}) {HOME}") from exc
+
+
+def save_encrypted(path, info):
+    tmp = path.with_name(uuid.uuid4().hex)
+    try:
+        tmp.write_bytes(seal(json.dumps(info).encode()))
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def finish_login():
+    info = json.loads(unseal(PENDING.read_bytes()))
+    creds = Credentials.from_authorized_user_info(info["creds"], SCOPES)
+    try:
+        account = Gmail(creds).get("profile")["emailAddress"]
+    except (requests.ConnectionError, requests.Timeout) as exc:
+        raise Problem("PROFILE_NETWORK_ERROR: encrypted login saved. Retry with login --resume.") from exc
+    info.update(account=account, creds=json.loads(creds.to_json()))
+    save_encrypted(AUTH, info)
+    PENDING.unlink(missing_ok=True)
+    print("Gmail connected:", account, "Read policy:", info["access"])
+
+
+def login(client_file, access, resume=False):
+    check_storage()
+    print("Encrypted storage check passed.", flush=True)
+    if resume and PENDING.exists():
+        print("Resuming saved authorization. No browser needed.", flush=True)
+        return finish_login()
+    if resume and AUTH.exists():
+        print("Already authorized. Checking connection without a new login.", flush=True)
+        return
+    if not client_file:
+        raise Problem("No pending login. Provide --client PATH.")
     flow = InstalledAppFlow.from_client_secrets_file(
         client_file, SCOPES, autogenerate_code_verifier=True)
     if flow.client_type != "installed":
         raise Problem("DESKTOP_CLIENT_REQUIRED")
+    if flow.client_config["token_uri"] != TOKEN_URL:
+        raise Problem("INVALID_GOOGLE_TOKEN_URL")
+    adapter = TokenAdapter()
+    flow.oauth2session.mount(TOKEN_URL, adapter)
+    adapter.check(requests.utils.get_environ_proxies(TOKEN_URL))
+    print("Google token endpoint reachable.", flush=True)
+    webbrowser.register("mailpilot-login", None, LoginBrowser())
     creds = flow.run_local_server(host="127.0.0.1", port=0, timeout_seconds=300,
+                                  browser="mailpilot-login",
+                                  success_message="Google callback received. Check MailPilot in the terminal for the final login result.",
                                   prompt="consent", authorization_prompt_message=None)
     if not creds.refresh_token or not set(SCOPES) <= set(creds.granted_scopes or creds.scopes or []):
         raise Problem("AUTH_INCOMPLETE")
-    account = Gmail(creds).get("profile")["emailAddress"]
-    HOME.mkdir(parents=True, exist_ok=True)
-    tmp = HOME / uuid.uuid4().hex
-    tmp.write_bytes(seal(json.dumps(dict(account=account, access=access,
-                                         creds=json.loads(creds.to_json()))).encode()))
-    tmp.replace(AUTH)
-    print("Gmail connected:", account, "Read policy:", access)
+    save_encrypted(PENDING, dict(access=access, creds=json.loads(creds.to_json())))
+    print("Authorization saved. Verifying Gmail connection...", flush=True)
+    finish_login()
 
 
 def connect():
@@ -68,8 +188,19 @@ class Gmail:
         return {"Authorization": "Bearer " + self.creds.token}
 
     def get(self, path, **params):
-        response = requests.get(API + path, headers=self.headers(), params=params,
-                                timeout=15, allow_redirects=False)
+        attempts = 4 if path == "profile" else 1
+        for attempt in range(attempts):
+            try:
+                response = requests.get(API + path, headers=self.headers(), params=params,
+                                        timeout=15, allow_redirects=False)
+                if response.status_code not in (502, 503, 504) or attempt == attempts - 1:
+                    break
+            except requests.exceptions.SSLError:
+                raise
+            except (requests.ConnectionError, requests.Timeout):
+                if attempt == attempts - 1:
+                    raise
+            time.sleep(2 ** attempt)
         if response.status_code != 200:
             raise Problem("GMAIL_READ_" + str(response.status_code))
         return response.json()
