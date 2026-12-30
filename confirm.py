@@ -3,7 +3,7 @@ import sys
 import tkinter as tk
 from tkinter.scrolledtext import ScrolledText
 
-if __name__ == "__main__":
+def main():
     preview = sys.stdin.buffer.read().decode("utf-8")
     root = tk.Tk()
     root.title("MailPilot · Gmail 发送确认")
@@ -35,3 +35,7 @@ if __name__ == "__main__":
     root.after(300000, root.destroy)
     root.mainloop()
     sys.exit(0 if approved else 2)
+
+
+if __name__ == "__main__":
+    main()

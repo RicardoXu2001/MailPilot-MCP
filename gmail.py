@@ -67,7 +67,7 @@ class LoginBrowser:
     def open(self, url, new=0, autoraise=True):
         if not url.startswith("https://accounts.google.com/"):
             raise Problem("INVALID_GOOGLE_AUTH_URL")
-        if sys.stdout.isatty():
+        if sys.stdout is not None and sys.stdout.isatty():
             print("If no tab opens, copy the entire URL into your browser. Do not share it.\n",
                   url, flush=True)
         if sys.platform == "darwin":

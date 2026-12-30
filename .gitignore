@@ -20,3 +20,8 @@ automation.toml
 *.enc
 .DS_Store
 .keychain*
+build/
+dist/
+*.dmg
+*.spec
+MailPilot.icns

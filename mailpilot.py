@@ -168,14 +168,16 @@ def serve_http(port):
 
 
 def config():
-    spec = dict(command=sys.executable, args=[str(Path(__file__).resolve())])
-    folder = Path(__file__).resolve().parent / "configs"
+    frozen = getattr(sys, "frozen", False)
+    spec = dict(command=sys.executable, args=["stdio"] if frozen else [str(Path(__file__).resolve())])
+    folder = (gmail.HOME if frozen else Path(__file__).resolve().parent) / "configs"
     folder.mkdir(exist_ok=True)
     for name, data in [("mcp.json", {"mcpServers": {"mailpilot": spec}}),
                        ("vscode.json", {"servers": {"mailpilot": dict(type="stdio", **spec)}})]:
         (folder / name).write_text(json.dumps(data, indent=2), encoding="utf8")
     (folder / "codex.toml").write_text("[mcp_servers.mailpilot]\n" + "".join(
         k + " = " + json.dumps(v, ensure_ascii=False) + "\n" for k, v in spec.items()), encoding="utf8")
+    return folder / "mcp.json"
 
 
 def run_scheduler(once, execute):
@@ -193,6 +195,11 @@ def run_scheduler(once, execute):
         if once:
             break
         time.sleep(20)
+
+
+def logout():
+    for path in (gmail.AUTH.with_name("access" + gmail.AUTH.suffix), gmail.PENDING, gmail.AUTH):
+        path.unlink(missing_ok=True)
 
 
 def main():
@@ -223,9 +230,7 @@ def main():
     elif args.action == "login":
         gmail.login(args.client, args.access, resume=args.resume)
     elif args.action == "logout":
-        gmail.AUTH.with_name("access" + gmail.AUTH.suffix).unlink(missing_ok=True)
-        gmail.PENDING.unlink(missing_ok=True)
-        gmail.AUTH.unlink(missing_ok=True)
+        logout()
     elif args.action == "self-test":
         self_test()
     elif args.action == "config":

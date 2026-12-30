@@ -66,7 +66,8 @@ def preview(raw, warning):
 
 
 def confirm(text):
-    proc = subprocess.run([sys.executable, str(Path(__file__).with_name("confirm.py"))],
+    target = "--confirm" if getattr(sys, "frozen", False) else str(Path(__file__).with_name("confirm.py"))
+    proc = subprocess.run([sys.executable, target],
                           input=text.encode(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                           timeout=305, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if proc.returncode not in (0, 2):
