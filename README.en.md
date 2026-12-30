@@ -32,3 +32,14 @@ Login requests gmail.readonly and gmail.send. The default private mode exposes i
 Run the script with self-test to request one real message to yourself. Inspect the preview before confirming. SENT_VERIFIED confirms a Gmail Sent record. INBOX_VERIFIED confirms the matching inbox item. Never automatically resend an UNKNOWN operation. Use logout to remove local credentials and [Google account settings](https://myaccount.google.com/connections) to revoke access.
 
 Run .\.env314\Scripts\python.exe -m pytest -q for isolated tests with simulated Gmail and local MCP clients. Live Gmail and individual host integrations require separate verification.
+
+## Triage and replies
+
+Copy the [mail-assistant skill directory](skills/mail-assistant/SKILL.md) into the host’s skills directory if supported. Other clients can call the tools directly. Semantic summaries and reply writing run in the host model.
+
+1. Call mail_health, then mail_search. Group results by thread_id and follow next_cursor.
+2. Call mail_triage with a thread_id. It reads metadata by default. With full access, set include_body to true for English and Chinese request, timing and risk signals. Matching sensitive sentences omit their excerpts. This heuristic can miss sensitive information.
+3. Check coverage before drawing conclusions. The tool considers the latest ten messages, skips drafts and returns up to five signals per message. A next_sent_id indicates a subsequent outgoing message, which may answer only some questions. Use mail_read for supporting evidence.
+4. Use mail_prepare with request_id, body and reply_to_id for a single-recipient reply. Inspect the draft. Use mail_cancel before replacing a draft. Only call mail_request_send when explicitly instructed. Confirm locally and query mail_send_status with the operation_id.
+
+The current server handles one Gmail account and plain text. Attachments, HTML extraction and background sync are outside the current release.

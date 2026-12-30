@@ -86,3 +86,33 @@ Write-Host $env:MAILPILOT_HTTP_TOKEN
 运行 .\.env314\Scripts\python.exe -m pytest -q。测试使用临时目录、模拟邮箱及真实 MCP SDK 回环连接，不发真实邮件。独立 self-test 与实际宿主联调仍需单独完成。
 
 [协议传输规范](https://modelcontextprotocol.io/specification/latest/basic/transports) · [Google 桌面授权](https://developers.google.com/identity/protocols/oauth2/native-app) · [Gmail 发送接口](https://developers.google.com/workspace/gmail/api/guides/sending)
+
+## 会话分析与回复工作流
+
+需要区分“发过回复”和“已回答全部问题”时，可将 [mail-assistant](skills/mail-assistant/SKILL.md) 所在目录复制到宿主的 Skills 目录。支持 MCP 工具但没有 Skill 加载能力的宿主也可以直接调用 mail_triage。语义总结、判断任务归属和写回复使用宿主模型，无需为 MailPilot 另配模型密钥。
+
+例如在 full 模式下，向宿主提出以下请求。
+
+> 查看近七天与验收有关的邮件。按问题列出哪些等我回复，哪些等对方确认。附原邮件 ID。给最紧急的一封拟回复，停在预览。
+
+| 工具 | 关键参数 | 结果 |
+| --- | --- | --- |
+| mail_health | 无 | 连接状态和本地读取策略 |
+| mail_search | query, cursor, limit | 消息和会话 ID、分页游标 |
+| mail_read | item_id, thread, body | 邮件头及可选纯文本 |
+| mail_triage | thread_id, include_body | 收发时间线、后续发信 ID、可选的请求与日期线索 |
+| mail_prepare | request_id, body, to 或 reply_to_id | 本地草稿和预览 |
+| mail_request_send | draft_id | 本地确认窗口及 operation_id |
+| mail_send_status | operation_id | 提交及核验状态 |
+| mail_cancel | draft_id | 取消未提交草稿 |
+
+mail_triage 默认只查询元数据。full 模式下显式传入以下参数可以提取中英文原文线索。将示例会话 ID 换成 mail_search 返回的 thread_id。
+
+~~~json
+{"thread_id":"exampleThreadId","include_body":true}
+~~~
+
+- activity 中的 next_sent_id 表示这封来信之后的下一封已发邮件。若对方同时问了报告和清单，而回复只提到报告，清单仍需跟进。
+- signals 使用关键词匹配。每封最多返回 5 条，每条最多 300 个字符。命中敏感词的句子仅显示标签。规则可能漏判，不能作为全面脱敏措施。
+- coverage 记录被省略的旧消息、跳过的草稿、正文缺失或截断，以及未显示的线索数。工具按时间取最后 10 封再跳过草稿。需要更多上下文时，通过 mail_search 和 mail_read 按消息 ID 核对。
+- 当前范围为单 Gmail 账号、纯文本和单人回复。附件、HTML 正文提取、后台同步和其他邮箱服务仍在规划中。

@@ -13,6 +13,7 @@ from google.auth.exceptions import RefreshError
 import requests
 
 import gmail
+from triage import analyze
 from outbox import Outbox
 
 server = FastMCP("MailPilot", log_level="ERROR", stateless_http=True, json_response=True,
@@ -63,6 +64,13 @@ def mail_search(query: str = "in:inbox", cursor: str = "", limit: int = 20) -> d
 def mail_read(item_id: str, thread: bool = False, body: bool = False) -> dict:
     """Read a message or the latest ten messages of a thread. Plain text requires full access."""
     return gmail.connect().read(item_id, thread, body)
+
+
+@tool
+def mail_triage(thread_id: str, include_body: bool = False) -> dict:
+    """Review recent thread activity. Opt in to plain-text task and risk excerpts with full access. Sent activity does not prove resolution."""
+    page = gmail.connect().read(thread_id, thread=True, body=include_body)
+    return analyze(page, include_body)
 
 
 @tool

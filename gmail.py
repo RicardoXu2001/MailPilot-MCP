@@ -126,12 +126,16 @@ class Gmail:
                         metadataHeaders=["From", "To", "Reply-To", "Subject", "Date",
                                          "Message-ID", "References"])
         items = data["messages"] if thread else [data]
+        if thread:
+            items = sorted(items, key=lambda m: int(m.get("internalDate", 0)))
         out = []
         for m in items[-10:]:
+            labels = m.get("labelIds", [])
             row = dict(id=m["id"], thread_id=m["threadId"],
+                       sent="SENT" in labels, draft="DRAFT" in labels,
                        headers={h["name"].lower(): h["value"][:2000]
                                 for h in m["payload"]["headers"]})
-            if body:
+            if body and not row["draft"]:
                 raw = self.get("messages/" + m["id"], format="raw")["raw"]
                 message = BytesParser(policy=policy.default).parsebytes(
                     base64.urlsafe_b64decode(raw))
@@ -141,4 +145,3 @@ class Gmail:
                            plain_text_available=bool(part))
             out.append(row)
         return dict(messages=out, omitted_older=len(items) - len(out))
-
