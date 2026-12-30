@@ -12,11 +12,12 @@ security list-keychains -d user -s "$kc"
 security default-keychain -d user -s "$kc"
 python -m pip install --disable-pip-version-check -q -r requirements.txt pyinstaller==6.22.3 pyinstaller-hooks-contrib==2026.11 pillow==13.0.0
 python packaging_macos/icon.py
+python packaging_macos/notices.py
 python -m PyInstaller --clean --noconfirm --windowed --onedir --name MailPilot \
     --icon MailPilot.icns --osx-bundle-identifier com.ricardoxu.mailpilot \
     --copy-metadata mcp --copy-metadata keyring --collect-submodules uvicorn \
     --hidden-import keyring.backends.macOS --hidden-import google.auth.transport.requests \
-    --collect-data certifi --add-data 'automation.example.toml:.' \
+    --collect-data certifi --add-data 'automation.example.toml:.' --add-data 'ThirdPartyNotices.txt:.' \
     --exclude-module pytest --exclude-module PIL --log-level WARN mac_app.py
 app="dist/MailPilot.app"
 codesign --force --deep --sign - --timestamp=none "$app"

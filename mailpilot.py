@@ -171,7 +171,9 @@ def config():
     frozen = getattr(sys, "frozen", False)
     spec = dict(command=sys.executable, args=["stdio"] if frozen else [str(Path(__file__).resolve())])
     folder = (gmail.HOME if frozen else Path(__file__).resolve().parent) / "configs"
-    folder.mkdir(exist_ok=True)
+    if frozen:
+        gmail.HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     for name, data in [("mcp.json", {"mcpServers": {"mailpilot": spec}}),
                        ("vscode.json", {"servers": {"mailpilot": dict(type="stdio", **spec)}})]:
         (folder / name).write_text(json.dumps(data, indent=2), encoding="utf8")

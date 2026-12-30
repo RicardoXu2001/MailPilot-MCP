@@ -14,6 +14,7 @@ async def check():
     exe = Path(sys.argv[1]).resolve()
     home = Path(os.environ["MAILPILOT_HOME"])
     assert not (home/"gmail.enc").exists()
+    subprocess.run([exe, "--ui-test"], check=True, timeout=35)
     subprocess.run([exe, "--diagnostics"], check=True, timeout=55)
     spec = json.loads((home/"configs"/"mcp.json").read_text())["mcpServers"]["mailpilot"]
     assert Path(spec["command"]).samefile(exe) and spec["args"] == ["stdio"]
@@ -25,7 +26,6 @@ async def check():
             assert len(tools) == 10
             result = await client.call_tool("mail_health", {})
             assert json.loads(result.content[0].text)["reason"] == "LOGIN_REQUIRED"
-    subprocess.run([exe, "--ui-test"], check=True, timeout=35)
     print("Installed app passed storage, configuration, MCP and Tk checks.")
 
 
