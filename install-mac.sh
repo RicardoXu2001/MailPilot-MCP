@@ -18,7 +18,8 @@ cleanup() {
     if [[ "$mounted" == yes ]]; then hdiutil detach "$tmp/disk" >/dev/null || return; fi
     if [[ -n "$stage" ]]; then rm -f "$stage"; fi
     rm -f "$tmp/app.dmg" "$tmp/before"
-    rmdir "$tmp/disk" "$tmp" 2>/dev/null || rmdir "$tmp" 2>/dev/null || true
+    if [[ -d "$tmp/disk" ]]; then rmdir "$tmp/disk"; fi
+    rmdir "$tmp"
 }
 trap cleanup EXIT
 case "${1:-install}" in
@@ -42,7 +43,7 @@ install)
     echo "MCP command: $exe"
     echo "MCP args: [\"stdio\"]"
     echo "Import after first launch: $config"
-    open "$app"
+    if ! open "$app"; then fail "Open MailPilot in Finder to complete first launch."; fi
     ;;
 --merge)
     [[ $# == 2 && "$2" == /* && -f "$2" && ! -L "$2" ]] || fail "Specify an existing absolute host JSON path."
