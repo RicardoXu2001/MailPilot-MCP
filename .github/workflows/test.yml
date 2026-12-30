@@ -33,9 +33,20 @@ jobs:
           security default-keychain -d user -s "$kc"
           bash -n setup-macos.command
           bash -n login-macos.command
-      - run: python -m pip install -r requirements.txt
-      - run: python -c "import tkinter, platform; print(platform.machine())"
-      - run: python mailpilot.py config
-      - run: python -m pytest -q
+      - name: Run the macOS installer and check credentials-free startup
+        if: runner.os == 'macOS'
         env:
           MAILPILOT_HOME: ${{ runner.temp }}/mailpilot-tests
+        run: |
+          bash setup-macos.command
+          .venv/bin/python -c "import gmail; gmail.check_storage()"
+          .venv/bin/python -m pytest -q
+      - name: Windows regression suite
+        if: runner.os == 'Windows'
+        env:
+          MAILPILOT_HOME: ${{ runner.temp }}/mailpilot-tests
+        run: |
+          python -m pip install -r requirements.txt
+          python -c "import tkinter"
+          python mailpilot.py config
+          python -m pytest -q

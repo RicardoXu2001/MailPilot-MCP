@@ -2,13 +2,25 @@
 
 [中文说明](README.md)
 
-Search Gmail, read conversations and prepare replies from an MCP client. By default sending requires a click in a separate Windows preview. Gmail submission and verification of the SENT label are tracked separately.
+Search Gmail, read conversations and prepare replies from an MCP client. By default sending requires a click in a separate desktop preview. Gmail submission and verification of the SENT label are tracked separately.
+
+## macOS quick start
+
+For Apple Silicon and Intel use the [Python 3.14 universal2 installer](https://www.python.org/downloads/macos/) with Tk. Clone the repository and run these commands inside the project directory. Create your own Google Desktop OAuth JSON as described below before login.
+
+~~~bash
+bash setup-macos.command
+bash login-macos.command
+.venv/bin/python mailpilot.py health
+~~~
+
+Import configs/mcp.json in your desktop client. The setup uses the login Keychain for the encryption key, with encrypted credentials and draft content in ~/Library/Application Support/MailPilot. Use .venv/bin/python in place of the Windows executable below. See [macOS and DHwork instructions in Chinese](MACOS.md). Desktop integration and live Gmail require local verification on the target Mac.
 
 ## Already connected?
 
 Run `.\.env314\Scripts\python.exe mailpilot.py health` from the project root. If connected is true, reuse the saved login. Manual sends, replies and self-tests require a local click. See the opt-in automation rules below. Changing read policy or granting host tool permissions does not disable the confirmation window.
 
-## Quick start
+## Windows quick start
 
 Use Windows with Python 3.14, Tk, Git and an interactive desktop. In PowerShell run
 

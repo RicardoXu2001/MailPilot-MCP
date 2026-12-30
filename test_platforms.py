@@ -69,3 +69,31 @@ def test_mac_real_keychain(tmp_path, monkeypatch):
         storage.mac_cipher.cache_clear()
         if Keyring().get_password(storage.SERVICE, key):
             Keyring().delete_password(storage.SERVICE, key)
+
+
+def test_generated_host_configuration(tmp_path):
+    import asyncio
+    import json
+    import shutil
+    import subprocess
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    project = tmp_path / "MailPilot MCP"
+    project.mkdir()
+    for source in Path(__file__).resolve().parent.glob("*.py"):
+        shutil.copy2(source, project)
+    subprocess.run([sys.executable, "mailpilot.py", "config"], cwd=project, check=True)
+    spec = json.loads((project / "configs/mcp.json").read_text(encoding="utf8"))["mcpServers"]["mailpilot"]
+    assert spec["command"] == sys.executable
+    assert spec["args"] == [str((project / "mailpilot.py").resolve())]
+    async def check():
+        params = StdioServerParameters(**spec, cwd=str(tmp_path),
+                                       env={"MAILPILOT_HOME": str(tmp_path / "Application Support")})
+        async with stdio_client(params) as pipes:
+            async with ClientSession(*pipes) as client:
+                await client.initialize()
+                assert len((await client.list_tools()).tools) == 10
+                result = await client.call_tool("mail_health", {})
+                assert json.loads(result.content[0].text)["reason"] == "LOGIN_REQUIRED"
+    asyncio.run(check())

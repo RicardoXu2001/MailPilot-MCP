@@ -1,8 +1,10 @@
 # MailPilot MCP
 
-[English guide](README.en.md) · [安装](#安装) · [Google 授权](#google-授权) · [接入宿主](#接入宿主) · [收发验收](#收发验收) · [排错](#排错) · [自动发送](#自动发送)
+[Mac 安装与 DHwork 接入](MACOS.md) · [English guide](README.en.md) · [安装](#安装) · [Google 授权](#google-授权) · [接入宿主](#接入宿主) · [收发验收](#收发验收) · [排错](#排错) · [自动发送](#自动发送)
 
-在 Windows 上用 MCP 搜索 Gmail、阅读会话、提取待办、起草和发送纯文本邮件。语义分析与回复由宿主模型完成，无需额外的模型密钥。
+在 Windows 和 macOS 上用 MCP 搜索 Gmail、阅读会话、提取待办、起草和发送纯文本邮件。语义分析与回复由宿主模型完成，无需额外的模型密钥。
+
+> **在 Mac 上部署？** 请直接阅读 [macOS 手册](MACOS.md)。包含给 DHwork 的部署指令、Google 授权及钥匙串排错。以下安装命令适用于 Windows。
 
 **已经登录过？** 在项目根目录打开 PowerShell，运行以下命令。看到 `"connected": true` 就可以直接使用。正常使用无需每次登录，默认手动确认，可为固定收件人或定时任务开启免确认发送。
 
@@ -19,6 +21,21 @@
 | 希望每天自动发日报 | 参见[自动发送](#自动发送)，可通过本地调度器发送固定模板 |
 
 ## 安装
+
+### macOS · Apple Silicon 和 Intel
+
+安装 [Python 3.14 universal2](https://www.python.org/downloads/macos/)，在终端执行以下命令。登录前先按下方步骤创建自己的 Google 桌面客户端 JSON。
+
+~~~bash
+git clone https://github.com/RicardoXu2001/MailPilot-MCP.git
+cd MailPilot-MCP
+bash setup-macos.command
+bash login-macos.command
+~~~
+
+将本机生成的 `configs/mcp.json` 导入宿主。Mac 上的数据默认写入 `~/Library/Application Support/MailPilot`，凭据与草稿加密密钥保管在登录钥匙串中。后文的 PowerShell 命令请参照 [Mac 命令对照](MACOS.md#日常命令)。
+
+### Windows
 
 准备 Windows 交互式桌面、Git、带 Tk 的 Python 3.14 和一个可授权的 Gmail 账号。以下命令在 PowerShell 中运行。已有项目可跳过克隆步骤。
 
@@ -105,7 +122,7 @@ Write-Host $env:MAILPILOT_HTTP_TOKEN
 1. “调用 mail_health，报告连接状态和读取策略。”确认 connected 为 true。
 2. “用 MailPilot 查询收件箱最新一封邮件，只显示邮件头。”需要 headers 或 full。
 3. “给 my-test@example.com 拟一封邮件，主题 MailPilot-test-001，正文 hi。只保存草稿并返回 draft_id。”请先换成自己的测试地址。
-4. “请求发送刚才那份草稿。”在 Windows 弹窗核对发件人、所有收件人、抄送、密送、主题与正文。确认后会真实发送。保持宿主运行，确认窗口 5 分钟有效。
+4. “请求发送刚才那份草稿。”在本机弹窗核对发件人、所有收件人、抄送、密送、主题与正文。确认后会真实发送。保持宿主运行，确认窗口 5 分钟有效。
 5. “用原 operation_id 核验发送状态。”看到 SENT_VERIFIED 后，在收件方邮箱按唯一主题查收。已发送记录不能证明对方已收件或已读。
 
 也可以跳过宿主，运行下面的独立自测。每次执行都会新建一封真实测试信，确认后发给当前 Gmail 账号。INBOX_VERIFIED 表示在自己的收件箱找到相同编号，过滤规则可能影响结果。
@@ -181,7 +198,7 @@ body = "请核对 {date} 的项目日报。"
 .\.env314\Scripts\python.exe mailpilot.py schedule --execute
 ~~~
 
-使用 Windows 本地时间，周一为 1，周日为 7。电脑须开机并联网。可在 Windows 任务计划程序中以登录 Gmail 的同一 Windows 用户每分钟运行一次虚拟环境 python.exe，参数为 `"完整路径\mailpilot.py" schedule --once --execute`。常驻进程和计划任务任选其一。到点时无需打开 Codex 或 DHwork。错过当前分钟不补发。演练也会固定当天草稿，同一天修改同名任务的内容会触发 REQUEST_CONFLICT。
+使用系统本地时间，周一为 1，周日为 7。电脑须开机并联网。可在 Windows 任务计划程序中以登录 Gmail 的同一 Windows 用户每分钟运行一次虚拟环境 python.exe，参数为 `"完整路径\mailpilot.py" schedule --once --execute`。常驻进程和计划任务任选其一。到点时无需打开 Codex 或 DHwork。错过当前分钟不补发。演练也会固定当天草稿，同一天修改同名任务的内容会触发 REQUEST_CONFLICT。
 
 ### 暂停和异常处理
 
@@ -218,7 +235,7 @@ body = "请核对 {date} 的项目日报。"
 
 ### 更换存储目录
 
-优先级从高到低为环境变量 `MAILPILOT_HOME`、项目内 `configs\data-dir.txt` 指定的绝对路径、默认 `%LOCALAPPDATA%\MailPilot`。只有默认位置不可写时才需要调整。以下示例在运行过 config 后使用，选择仓库外、仅本人可访问且不参与同步的目录。
+优先级从高到低为环境变量 `MAILPILOT_HOME`、项目内 `configs\data-dir.txt` 指定的绝对路径、Windows 默认 `%LOCALAPPDATA%\MailPilot`。只有默认位置不可写时才需要调整。以下示例在运行过 config 后使用，选择仓库外、仅本人可访问且不参与同步的目录。
 
 ~~~powershell
 $dataDir = [System.IO.Path]::GetFullPath((Join-Path $PWD '..\.mailpilot-data'))
@@ -271,7 +288,7 @@ mail_triage 默认只查询元数据。full 模式下显式传入以下参数可
 
 ## 本地数据与测试
 
-刷新后的访问令牌会加密缓存在 access.dpapi，只对同一份登录凭据有效。数据目录下的 gmail-pending.dpapi 暂存待验证的加密授权， gmail.dpapi 保存 DPAPI 加密的 OAuth 数据。outbox.sqlite3 存储状态和 DPAPI 加密的待确认 MIME。提交前取出内容，进入提交或取消后清除载荷。状态、时间、摘要和消息 ID 保留在本地。每次打开出件箱时清理超过 24 小时的草稿，确认超时 5 分钟，终态记录约 30 天。未决记录留待核查。相同 Windows 用户的其他程序若拥有代码执行权限，也可能使用其 DPAPI 权限。不要向不可信 Agent 授予任意命令或桌面控制权限。
+在 macOS 上，下述加密文件的扩展名为 `.enc`，数据使用钥匙串保管的密钥加密。以下是 Windows 的存储方式。刷新后的访问令牌会加密缓存在 access.dpapi，只对同一份登录凭据有效。数据目录下的 gmail-pending.dpapi 暂存待验证的加密授权， gmail.dpapi 保存 DPAPI 加密的 OAuth 数据。outbox.sqlite3 存储状态和 DPAPI 加密的待确认 MIME。提交前取出内容，进入提交或取消后清除载荷。状态、时间、摘要和消息 ID 保留在本地。每次打开出件箱时清理超过 24 小时的草稿，确认超时 5 分钟，终态记录约 30 天。未决记录留待核查。相同 Windows 用户的其他程序若拥有代码执行权限，也可能使用其 DPAPI 权限。不要向不可信 Agent 授予任意命令或桌面控制权限。
 
 本地解绑执行 .\.env314\Scripts\python.exe mailpilot.py logout。若需撤销 Google 端授权，在 [Google 账号连接管理](https://myaccount.google.com/connections) 中移除该应用。解绑不会删除历史状态。
 
