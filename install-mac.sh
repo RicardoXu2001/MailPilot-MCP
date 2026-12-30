@@ -15,11 +15,13 @@ tmp=$(mktemp -d)
 mounted=no
 stage=''
 cleanup() {
+    set +e
     if [[ "$mounted" == yes ]]; then hdiutil detach "$tmp/disk" >/dev/null || return; fi
     if [[ -n "$stage" ]]; then rm -f "$stage"; fi
     rm -f "$tmp/app.dmg" "$tmp/before"
     if [[ -d "$tmp/disk" ]]; then rmdir "$tmp/disk"; fi
     rmdir "$tmp"
+    return 0
 }
 trap cleanup EXIT
 case "${1:-install}" in
@@ -51,7 +53,7 @@ install)
     [[ -x "$exe" && -f "$config" && ! "$host" -ef "$config" ]] || fail "Launch MailPilot first and select a separate host file."
     cp "$host" "$tmp/before"
     stage=$(mktemp "$host.mailpilot.XXXXXX")
-    osascript -l JavaScript - "$tmp/before" "$config" "$exe" > "$stage" <<'JS'
+    osascript -l JavaScript - "$tmp/before" "$config" "$exe" "$stage" <<'JS'
 ObjC.import('Foundation')
 function read(path) {
     return JSON.parse(ObjC.unwrap($.NSString.stringWithContentsOfFileEncodingError(path, $.NSUTF8StringEncoding, null)))
@@ -72,10 +74,17 @@ function merge(doc, source, exe) {
     servers.mailpilot = entry
     return JSON.stringify(doc, null, 2)
 }
-function run(args) { return merge(read(args[0]), read(args[1]), args[2]) }
+function run(args) {
+    const text = merge(read(args[0]), read(args[1]), args[2])
+    if (!text) return
+    const output = $(text + "\n")
+    if (!output.writeToFileAtomicallyEncodingError(args[3], false, $.NSUTF8StringEncoding, null))
+        throw Error("Could not stage host configuration")
+    if (JSON.stringify(read(args[3])) !== JSON.stringify(JSON.parse(text)))
+        throw Error("Host configuration did not round-trip")
+}
 JS
     if ! grep -q '[^[:space:]]' "$stage"; then echo "Already registered."; exit 0; fi
-    plutil -lint "$stage" >/dev/null
     backup=$(mktemp "$host.backup.XXXXXX")
     cat "$tmp/before" > "$backup"
     cmp -s "$host" "$backup" || fail "Host configuration changed. Retry."
