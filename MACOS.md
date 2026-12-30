@@ -1,4 +1,52 @@
-# 在 Mac 上用 DHwork 部署 MailPilot
+# MailPilot for Mac · 安装与 DHwork 接入
+
+普通用户请下载下方 **DMG 安装包**，不需要终端、Git、Xcode、Python 或 Homebrew。请使用 beta.2 或更新版本。beta.1 在全新电脑上可能因配置目录不存在而启动失败。
+
+## 第一步 · 选择安装包
+
+打开左上角苹果菜单 → 关于本机，按“芯片”或“处理器”选择。
+
+| 关于本机显示 | 点击下载 |
+| --- | --- |
+| Apple M 系列，例如 M1、M2、M3、M4 | [MailPilot · Apple 芯片](https://github.com/RicardoXu2001/MailPilot-MCP/releases/download/mac-v0.4.0-beta.2/MailPilot-macOS-arm64.dmg) |
+| Intel | [MailPilot · Intel](https://github.com/RicardoXu2001/MailPilot-MCP/releases/download/mac-v0.4.0-beta.2/MailPilot-macOS-x86_64.dmg) |
+
+在 [GitHub 预发布页](https://github.com/RicardoXu2001/MailPilot-MCP/releases/tag/mac-v0.4.0-beta.2) 可查看 SHA-256 文件。不要下载 Source code。只从本项目发布页下载。测试版使用本地临时签名，尚无 Apple Developer ID 签名和公证。macOS 可能阻止打开，遇到警告请参阅 [Apple 官方说明](https://support.apple.com/zh-cn/102445)，公司设备请先确认 IT 政策。不要关闭系统安全防护。
+
+1. 打开 DMG，将 **MailPilot** 拖入同一窗口的 **Applications（应用程序）**。
+2. 推出安装盘，再从“应用程序”双击 MailPilot。不要从安装盘直接运行。
+3. 程序会自动生成适用于这台 Mac 的 MCP 配置。应用移到新位置后需要重新打开并重新导入配置。
+
+## 第二步 · 连接自己的 Gmail
+
+安装包内置运行环境和配置生成器，不含任何人的 Google 身份。首次使用还需要**一个 Google 桌面应用 OAuth 客户端 JSON**。如果团队已有批准的客户端，请向管理员取得文件。个人用户可按 [Google Cloud 设置步骤](README.md#1-配置-google-cloud) 在自己的项目中启用 Gmail API、添加测试用户、创建桌面客户端并下载 JSON。不要把文件发到聊天中。
+
+1. 在 MailPilot 中点击 **选择 JSON 并登录**，选择该文件。按需允许应用使用本机登录钥匙串。
+2. 在默认浏览器里选择自己的账号。程序申请 Gmail 只读和发信权限。若组织不允许，请勿授权。完成后回到 MailPilot 查看连接状态。
+3. 显示“Gmail 已连接”即完成。如果授权已保存但网络暂时中断，点击 **继续验证**。下次打开会复用授权，失效时再登录。
+
+首次登录默认只向宿主开放邮件头，除非已有预授权策略，否则发信需本机确认。安装不会自动发信，也不会建立后台定时任务。升级安装会沿用已有数据目录中的策略，使用前请核对界面显示的模式。
+
+## 第三步 · 在 DHwork 中接入
+
+点击 **在 Finder 中显示配置**，在 DHwork 的 MCP 设置里导入选中的 `mcp.json`，或使用 **复制配置** 合并到已有服务中。如果你的版本没有导入按钮，请让 DHwork 在“本地电脑”会话中按下面的说明操作。请勿把 OAuth JSON 当作 MCP 配置导入。
+
+> 请接入我已经装好的 MailPilot for Mac。使用本机 `~/Library/Application Support/MailPilot/configs/mcp.json` 中的 mailpilot 条目，保留其他服务。使用 stdio，不需要安装任何开发工具，也不需要重新下载源码。重新加载后请检查 10 个工具、mail_health 和 mail_policy_status，告诉我是否连接成功、读取范围及发信模式。不要发送邮件，不要改变自动发送策略。
+
+如果手动填写，默认命令为 `/Applications/MailPilot.app/Contents/MacOS/MailPilot`，参数为单独一项 `stdio`。请以生成配置中的实际路径为准。MCP 客户端启动独立的服务进程，日常可以关闭设置窗口。
+
+## 常见问题
+
+- **两份 JSON 怎么区分？** Google 下载的文件只在 MailPilot 里选择。MailPilot 生成的 mcp.json 只给 DHwork。
+- **看不到工具？** 检查是否在“本地电脑”会话中，确认已将应用复制到应用程序目录，重新导入配置并新开会话。手动添加时不要漏掉 stdio 参数。
+- **钥匙串提示？** 请核对请求来自刚安装的 MailPilot。用户拒绝或钥匙串锁定时，软件不会改用明文保存。退出账号只清除本地登录文件，完整撤销请到 [Google 账号](https://myaccount.google.com/connections)。
+- **要先试发吗？** 不需要。只检查连接不会发信。系统测试不包含真实 Gmail 授权及 DHwork for Mac 界面验收。
+
+---
+
+## 开发者选项 · 从源码安装
+
+已安装 DMG 的用户到这里就完成了。以下内容只适用于需要修改项目源码的人。
 
 适用于 Apple Silicon 和 Intel Mac。准备带图形桌面的 macOS、[Python 3.14 官方 universal2 安装包](https://www.python.org/downloads/macos/)（包含 Tk）、可访问 Google 的网络和自己的 Gmail 账号。使用原生架构的 Python。不要复制别人电脑上的虚拟环境、凭据或 MCP 配置。
 

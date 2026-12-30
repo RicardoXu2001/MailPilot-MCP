@@ -4,7 +4,7 @@
 
 在 Windows 和 macOS 上用 MCP 搜索 Gmail、阅读会话、提取待办、起草和发送纯文本邮件。语义分析与回复由宿主模型完成，无需额外的模型密钥。
 
-> **在 Mac 上部署？** 请直接阅读 [macOS 手册](MACOS.md)。包含给 DHwork 的部署指令、Google 授权及钥匙串排错。以下安装命令适用于 Windows。
+> **Mac 用户直接下载安装包**　[Apple 芯片](https://github.com/RicardoXu2001/MailPilot-MCP/releases/download/mac-v0.4.0-beta.2/MailPilot-macOS-arm64.dmg) · [Intel](https://github.com/RicardoXu2001/MailPilot-MCP/releases/download/mac-v0.4.0-beta.2/MailPilot-macOS-x86_64.dmg) · [三步安装指南](MACOS.md)。内置 Python、Tk 和依赖。测试版尚未通过 Apple 公证，首次连接仍需自己的 Google OAuth 客户端 JSON。
 
 **已经登录过？** 在项目根目录打开 PowerShell，运行以下命令。看到 `"connected": true` 就可以直接使用。正常使用无需每次登录，默认手动确认，可为固定收件人或定时任务开启免确认发送。
 
@@ -22,7 +22,7 @@
 
 ## 安装
 
-### macOS · Apple Silicon 和 Intel
+### macOS · 从源码安装（使用 DMG 可跳过）
 
 安装 [Python 3.14 universal2](https://www.python.org/downloads/macos/)，在终端执行以下命令。登录前先按下方步骤创建自己的 Google 桌面客户端 JSON。
 
