@@ -38,7 +38,8 @@ pywin32==312; sys_platform == "win32"
 referencing==0.37.0
 requests==2.34.2
 requests-oauthlib==2.0.0
-rpds-py==2026.12.2
+rpds-py==2026.12.2; python_version >= "3.12"
+rpds-py==0.30.0; python_version == "3.11"
 sse-starlette==5.0.0
 starlette==1.11.2
 typing-extensions==4.16.0

@@ -109,6 +109,10 @@ def test_cloud_restart(tmp_path, monkeypatch):
     cmd = [sys.executable, "dhwork_cloud.py"]
     first = json.loads(subprocess.check_output(cmd + ["init"]))
     assert first == json.loads(subprocess.check_output(cmd + ["check"]))
+    assert subprocess.run(cmd + ["check", "--execute"]).returncode != 0
+    run = subprocess.run(cmd + ["run", "--job", "demo", "--tz", "Asia/Shanghai"],
+                         capture_output=True)
+    assert run.returncode == 1 and b"LOGIN_REQUIRED" in run.stderr
     key = tmp_path / ".config/mailpilot/storage.key"
     key.chmod(0o644)
     assert subprocess.run(cmd + ["check"]).returncode == 1

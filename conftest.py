@@ -7,10 +7,10 @@ import automation
 
 
 @pytest.fixture(autouse=True)
-def isolated_keychain(request, monkeypatch, tmp_path):
+def isolated_keychain(request, monkeypatch, tmp_path, tmp_path_factory):
     monkeypatch.setattr(automation, "PENDING", tmp_path / "test-pending")
     if sys.platform == "linux":
-        key = tmp_path / "test.key"
+        key = tmp_path_factory.mktemp("keys") / "test.key"
         key.write_bytes(Fernet.generate_key())
         key.chmod(0o600)
         monkeypatch.setenv("MAILPILOT_KEY_FILE", str(key))
