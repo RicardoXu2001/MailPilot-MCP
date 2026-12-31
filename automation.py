@@ -29,6 +29,7 @@ class Job(Strict):
     body: str = Field(min_length=1, max_length=20000)
     at: str = Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
     weekdays: list[int] = Field(min_length=1, max_length=7)
+    grace_minutes: int = Field(default=0, ge=0, le=15)
 
 
 class Policy(Strict):
@@ -65,7 +66,9 @@ def current_time():
 
 
 def due(job, now):
-    return now.isoweekday() in job.weekdays and now.strftime("%H:%M") == job.at
+    hour, minute = map(int, job.at.split(":"))
+    delay = now.hour * 60 + now.minute - (hour * 60 + minute)
+    return now.isoweekday() in job.weekdays and 0 <= delay <= job.grace_minutes
 
 
 def summary(box):
@@ -156,8 +159,10 @@ def process(box, ident, *, execute=False, job=None):
     return box.submit(ident, raw, None)
 
 
-def tick(box, execute=False):
+def tick(box, execute=False, *, only_job=None):
     cfg = load_policy(box)
+    if only_job is not None and (cfg.mode != "auto" or not any(j.name == only_job for j in cfg.jobs)):
+        raise Problem("JOB_NOT_AUTHORIZED")
     if cfg.mode != "auto":
         return []
     if execute:
@@ -170,6 +175,8 @@ def tick(box, execute=False):
     date = now.date().isoformat()
     results = []
     for job in cfg.jobs:
+        if only_job is not None and job.name != only_job:
+            continue
         if not due(job, now):
             continue
         try:

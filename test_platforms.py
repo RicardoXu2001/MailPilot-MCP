@@ -97,3 +97,21 @@ def test_generated_host_configuration(tmp_path):
                 result = await client.call_tool("mail_health", {})
                 assert json.loads(result.content[0].text)["reason"] == "LOGIN_REQUIRED"
     asyncio.run(check())
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux permissions")
+def test_cloud_restart(tmp_path, monkeypatch):
+    import subprocess
+    import json
+    monkeypatch.delenv("MAILPILOT_KEY_FILE")
+    monkeypatch.delenv("MAILPILOT_HOME", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    cmd = [sys.executable, "dhwork_cloud.py"]
+    first = json.loads(subprocess.check_output(cmd + ["init"]))
+    assert first == json.loads(subprocess.check_output(cmd + ["check"]))
+    key = tmp_path / ".config/mailpilot/storage.key"
+    key.chmod(0o644)
+    assert subprocess.run(cmd + ["check"]).returncode == 1
+    key.unlink()
+    assert subprocess.run(cmd + ["init"]).returncode == 1
+    assert not key.exists()

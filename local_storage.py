@@ -1,8 +1,9 @@
-"""Per-user storage on Windows and macOS. No plaintext fallback."""
+"""Per-user storage on Windows, macOS and Linux. No plaintext fallback."""
 import hashlib
 import os
 from pathlib import Path
 import sys
+import stat
 from functools import lru_cache
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -21,6 +22,8 @@ def data_home(platform, user_home, env, override):
         home = user_home / "Library" / "Application Support" / "MailPilot"
     elif platform == "win32":
         home = Path(env.get("LOCALAPPDATA") or user_home / "AppData" / "Local") / "MailPilot"
+    elif platform == "linux":
+        home = user_home / ".local/share/mailpilot"
     else:
         raise Problem("UNSUPPORTED_PLATFORM")
     if not home.is_absolute():
@@ -30,7 +33,7 @@ def data_home(platform, user_home, env, override):
 
 HOME = data_home(sys.platform, Path.home(), os.environ,
                  Path(__file__).resolve().parent / "configs" / "data-dir.txt")
-SUFFIX = ".enc" if sys.platform == "darwin" else ".dpapi"
+SUFFIX = ".dpapi" if sys.platform == "win32" else ".enc"
 SERVICE = "MailPilot MCP"
 
 
@@ -70,7 +73,24 @@ def mac_cipher(home, create):
         raise Problem("KEYCHAIN_UNAVAILABLE") from exc
 
 
+def linux_cipher():
+    path = Path(os.environ.get("MAILPILOT_KEY_FILE") or Path.home()/".config/mailpilot/storage.key")
+    if not path.is_absolute() or path.resolve().is_relative_to(HOME.resolve()):
+        raise Problem("INVALID_KEY_PATH")
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as stream:
+            meta = os.fstat(fd)
+            if not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.getuid() or meta.st_mode & 0o077:
+                raise Problem("KEY_REQUIRES_PRIVATE_PERMISSIONS")
+            return Fernet(stream.read(100).strip())
+    except (ValueError, OSError) as exc:
+        raise Problem("LINUX_KEY_UNAVAILABLE") from exc
+
+
 def seal(data):
+    if sys.platform == "linux":
+        return linux_cipher().encrypt(data)
     if sys.platform == "darwin":
         return mac_cipher(HOME, True).encrypt(data)
     if sys.platform == "win32":
@@ -80,6 +100,11 @@ def seal(data):
 
 
 def unseal(data):
+    if sys.platform == "linux":
+        try:
+            return linux_cipher().decrypt(data)
+        except InvalidToken as exc:
+            raise Problem("LINUX_DECRYPT_FAILED") from exc
     if sys.platform == "darwin":
         try:
             return mac_cipher(HOME, False).decrypt(data)

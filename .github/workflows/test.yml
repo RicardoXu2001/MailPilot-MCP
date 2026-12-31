@@ -7,6 +7,25 @@ on:
 permissions:
   contents: read
 jobs:
+  dhwork-cloud:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.11', '3.14']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Fresh Linux install and second process
+        run: |
+          export HOME="$RUNNER_TEMP/cloud home"
+          mkdir -p "$HOME"
+          bash setup-dhwork-cloud.sh
+          .cloud/bin/python dhwork_cloud.py check
+          .cloud/bin/python -m pytest -q
   test:
     strategy:
       fail-fast: false

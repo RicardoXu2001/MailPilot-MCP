@@ -120,6 +120,20 @@ def test_schedule(box, monkeypatch):
         assert auto.tick(box, True) == []
 
 
+def test_cloud_single_job_window(box, monkeypatch):
+    box.config.write_text(JOB + 'grace_minutes=5\n' +
+                          JOB[JOB.index("[[jobs]]"):].replace("report", "other"))
+    with pytest.raises(gmail.Problem, match="JOB_NOT_AUTHORIZED"):
+        auto.tick(box, True, only_job="missing")
+    assert len(auto.tick(box, only_job="report")) == 1
+    box.api.send.assert_not_called()
+    for minute in (5, 5, 6):
+        monkeypatch.setattr(auto, "current_time", lambda: datetime(2026,12,30,18,minute))
+        result = auto.tick(box, True, only_job="report")
+        assert [r["job"] for r in result] == (["report"] if minute == 5 else [])
+    box.api.send.assert_called_once()
+
+
 def test_policy_reload_and_cancel(box):
     ident = draft(box)
     assert auto.process(box, ident)["state"] == "ELIGIBLE"
